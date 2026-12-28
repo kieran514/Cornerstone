@@ -63,7 +63,7 @@ struct Main: View {
 
     var body: some View {
         Group { if t.on, t.recorder != nil { recording } else if t.on { live } else { start } }
-            .sheet(isPresented: $list) { SavedStreets(saved: saved, server: address, auto: $auto) }
+            .sheet(isPresented: $list) { SavedStreets(saved: saved, serverInput: $server, server: address, auto: $auto) }
             .onReceive(NotificationCenter.default.publisher(for: .recorded)) { _ in saved.refresh(); saved.recording = false }
             .onChange(of: t.recorder != nil) { _, on in if on { saved.recording = true } }.onChange(of: server) { saved.server = address }.onChange(of: auto) { saved.automatic = auto }
             .task { saved.server = address; saved.automatic = auto; await saved.repair() }
@@ -207,6 +207,7 @@ struct Main: View {
 /// Recorded streets: send them to the PC over Wi-Fi, or delete them.
 struct SavedStreets: View {
     @ObservedObject var saved: Recordings
+    @Binding var serverInput: String
     let server: String
     @Binding var auto: Bool
     @State private var gone: Recordings.Item?
@@ -215,7 +216,20 @@ struct SavedStreets: View {
     var body: some View {
         NavigationStack {
             List {
-                Toggle("Send on Wi-Fi by itself", isOn: $auto).tint(Color.brick)
+                Section {
+                    HStack {
+                        Text("PC Wi-Fi address")
+                        TextField("http://192.168.0.x:8140", text: $serverInput)
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .foregroundStyle(.secondary)
+                    }
+                    Toggle("Send on Wi-Fi by itself", isOn: $auto).tint(Color.brick)
+                } footer: {
+                    Text("Use your PC's local Wi-Fi IP (http://192.168.x.x:8140) or Tailscale HTTPS (https://….ts.net). Plain HTTP to 100.x.x.x is blocked by iOS App Transport Security.")
+                }
                 if !saved.problem.isEmpty { Text(saved.problem).foregroundStyle(Color.brickDark) }
                 ForEach(saved.items) { i in
                     VStack(alignment: .leading, spacing: 8) {
@@ -227,7 +241,7 @@ struct SavedStreets: View {
                         if saved.sending == i.id { ProgressView(value: min(saved.share, 1)).tint(Color.brick).accessibilityLabel("Sent so far") }
                     }.swipeActions { if saved.sending != i.id { Button("Delete") { gone = i }.tint(.red) } }
                 }
-                Text(server.isEmpty ? "Enter your PC's address on the first screen to send." : !saved.wifi ? "Waiting for Wi-Fi. Nothing is sent over mobile data." : "Keep the app open while sending. Sent streets stay on this iPhone until you delete them.").font(.footnote).foregroundStyle(.secondary)
+                Text(server.isEmpty ? "Enter your PC's Wi-Fi address above to send." : !saved.wifi ? "Waiting for Wi-Fi. Nothing is sent over mobile data." : "Keep the app open while sending. Sent streets stay on this iPhone until you delete them (or copy them from the Files app).").font(.footnote).foregroundStyle(.secondary)
             }
             .navigationTitle("Recorded streets").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
             .confirmationDialog(gone?.sent == true ? "Delete this street from the iPhone? Your PC keeps its copy." : "This street has not been sent. Delete the only copy?", isPresented: Binding(get: { gone != nil }, set: { if !$0 { gone = nil } }), titleVisibility: .visible) { Button("Delete", role: .destructive) { if let g = gone { saved.delete(g) }; gone = nil } }

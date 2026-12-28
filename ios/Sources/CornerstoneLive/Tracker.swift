@@ -166,6 +166,14 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         guard on else { return }
         for l in all where l.horizontalAccuracy > 0 && -l.timestamp.timeIntervalSinceNow < 5 { gps = l; recorder?.add(l); gpsPath.append(l.coordinate); Trail.thin(&gpsPath); fusion.sawGPS(lat: l.coordinate.latitude, lon: l.coordinate.longitude, accuracy: l.horizontalAccuracy, at: pose)
             if let a = fusion.now(), a.source == .vps, let o = fusion.origin { let g = o.local(l.coordinate.latitude, l.coordinate.longitude, 0); gpsOff = hypot(g.e - a.p.e, g.n - a.p.n) } else { gpsOff = nil }
+            // Fast <0.1 ms manifest check on every GPS tick so "Not mapped" appears within ~1 s of leaving a mapped street
+            if let local = self.localVPS, let mapped = local.isLocationMapped(lat: l.coordinate.latitude, lon: l.coordinate.longitude, radiusM: 35.0) {
+                if !mapped {
+                    note = "This area isn't mapped yet — only community-mapped streets are supported"
+                } else if note.hasPrefix("This area isn't mapped") {
+                    note = "Walk on, the camera facing along the street"
+                }
+            }
         }
     }
     func locationManager(_ m: CLLocationManager, didFailWithError error: Error) { if m.authorizationStatus == .notDetermined || (error as? CLError)?.code == .locationUnknown { return }; note = (error as? CLError)?.code == .denied ? "Allow location for Cornerstone in Settings" : "GPS: " + error.localizedDescription }  // asked before "Allow" was tapped, or no fix yet: it goes on by itself
