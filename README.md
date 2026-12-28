@@ -16,7 +16,7 @@ Every published street is mapped into photo-free Google S2 level-16 cells (~2.2�
 
 | Country | Region / City | Mapped Streets | S2 Cells | Status |
 |---|---|---:|---:|---|
-| **United Kingdom** | Birmingham / West Midlands | **11.5 km** *(6 fused routes, off-center masked)* | `46` | Live |
+| **United Kingdom** | Birmingham / West Midlands | **11.5 km** *(6 fused routes, off-center masked)* | `73` | Live |
 | **Your City** | *Open a PR in `community_tiles/`!* | — | — | Help us grow |
 
 ---
