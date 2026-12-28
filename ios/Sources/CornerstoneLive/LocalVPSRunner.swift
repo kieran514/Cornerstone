@@ -102,6 +102,14 @@ final class LocalVPSRunner {
         throw URLError(.notConnectedToInternet)
     }
 
+    /// Non-blocking O(1) manifest check (<0.1 ms) for fast "Not mapped" UI feedback on GPS updates.
+    /// Returns `nil` before `index.json` has loaded, `true` if any mapped S2 cell is within `radiusM`, else `false`.
+    func isLocationMapped(lat: Double, lon: Double, radiusM: Double = 35.0) -> Bool? {
+        guard let manifest else { return nil }
+        let wanted = S2.around(lat: lat, lon: lon, metres: radiusM, level: manifest.level)
+        return wanted.contains { manifest.files[$0] != nil }
+    }
+
     /// Prefetch manifest, fail fast if this region isn't mapped, and stream only nearby S2 cells on demand.
     func prepareArea(lat: Double, lon: Double, radiusM: Double = 60.0) async throws -> LocalArea? {
         if manifest == nil {
@@ -167,6 +175,7 @@ final class LocalVPSRunner {
         let scaledW: Double
         let scaledH: Double
         let x0: Int, y0: Int, x1: Int, y1: Int
+        let meanLuma: Float
     }
 
     /// Aspect-preserving letterbox into (width, height): preserves square pixels in BOTH portrait and landscape
@@ -193,17 +202,29 @@ final class LocalVPSRunner {
 
         let mean: [Float] = normalizeImageNet ? [0.485, 0.456, 0.406] : [0, 0, 0]
         let std: [Float] = normalizeImageNet ? [0.229, 0.224, 0.225] : [1, 1, 1]
+        var lumaSum: Float = 0
         for y in 0..<sh {
             let dstRow = (padY + y) * width + padX
             let srcRow = y * sw
             for x in 0..<sw {
                 let si = (srcRow + x) * 4, di = dstRow + x
-                ptr[di] = (Float(rgba[si]) / 255.0 - mean[0]) / std[0]
-                ptr[hw + di] = (Float(rgba[si + 1]) / 255.0 - mean[1]) / std[1]
-                ptr[2 * hw + di] = (Float(rgba[si + 2]) / 255.0 - mean[2]) / std[2]
+                let r = Float(rgba[si]) / 255.0
+                let g = Float(rgba[si + 1]) / 255.0
+                let b = Float(rgba[si + 2]) / 255.0
+                lumaSum += 0.299 * r + 0.587 * g + 0.114 * b
+                ptr[di] = (r - mean[0]) / std[0]
+                ptr[hw + di] = (g - mean[1]) / std[1]
+                ptr[2 * hw + di] = (b - mean[2]) / std[2]
             }
         }
-        return LetterboxFrame(array: arr, scaledW: Double(sw), scaledH: Double(sh), x0: padX, y0: padY, x1: padX + sw, y1: padY + sh)
+        let meanLuma = lumaSum / Float(max(sw * sh, 1))
+        return LetterboxFrame(array: arr, scaledW: Double(sw), scaledH: Double(sh), x0: padX, y0: padY, x1: padX + sw, y1: padY + sh, meanLuma: meanLuma)
+    }
+
+    /// Automatic <1 ms CoreImage gamma + contrast lift for pitch-dark / night frames (leaves daytime untouched).
+    private func boostLowLight(_ image: CIImage) -> CIImage {
+        let gamma = image.applyingFilter("CIGammaAdjust", parameters: ["inputPower": 0.55])
+        return gamma.applyingFilter("CIColorControls", parameters: ["inputContrast": 1.22, "inputSaturation": 1.0])
     }
 
     /// Safely extract a flat row-major [Float] from any CoreML MLMultiArray — handles non-contiguous strides,
@@ -339,9 +360,16 @@ final class LocalVPSRunner {
             return (nil, Date().timeIntervalSince(t0) * 1000, "This area isn't mapped yet — only community-mapped streets are supported")
         }
 
-        // 1. DINOv2-S/14 global descriptor (aspect-preserving 224x224 -> 384-d)
-        guard let xDino = renderRGBLetterbox(uprightImage, width: 224, height: 224, normalizeImageNet: true),
-              let outDino = try? await dino.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xDino.array])),
+        // 1. DINOv2-S/14 global descriptor (aspect-preserving 224x224 -> 384-d) + automatic low-light boost (<60/255)
+        guard var xDino = renderRGBLetterbox(uprightImage, width: 224, height: 224, normalizeImageNet: true) else {
+            return (nil, Date().timeIntervalSince(t0) * 1000, "DINOv2 CoreML preprocess failed")
+        }
+        let isLowLight = xDino.meanLuma < (60.0 / 255.0)
+        let imgForModel = isLowLight ? boostLowLight(uprightImage) : uprightImage
+        if isLowLight, let boostedDino = renderRGBLetterbox(imgForModel, width: 224, height: 224, normalizeImageNet: true) {
+            xDino = boostedDino
+        }
+        guard let outDino = try? await dino.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xDino.array])),
               let dArr = outDino.featureValue(for: "descriptor")?.multiArrayValue else {
             return (nil, Date().timeIntervalSince(t0) * 1000, "DINOv2 CoreML inference failed")
         }
@@ -350,11 +378,11 @@ final class LocalVPSRunner {
         for i in 0..<qLook.count { qLook[i] /= lNorm }
 
         // 2. End-to-end ALIKED-N16 with exact SDDH descriptor head (native 480x640 portrait or 640x480 landscape!)
-        let isPortrait = uprightImage.extent.height > uprightImage.extent.width
+        let isPortrait = imgForModel.extent.height > imgForModel.extent.width
         let usePort = isPortrait && alPort != nil
         let aliked = (usePort ? alPort : (alLand ?? alPort))!
         let W = usePort ? 480 : 640, H = usePort ? 640 : 480
-        guard let xAl = renderRGBLetterbox(uprightImage, width: W, height: H, normalizeImageNet: false),
+        guard let xAl = renderRGBLetterbox(imgForModel, width: W, height: H, normalizeImageNet: false),
               let outAl = try? await aliked.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xAl.array])),
               let kArr = outAl.featureValue(for: "keypoints")?.multiArrayValue,
               let sArr = outAl.featureValue(for: "scores")?.multiArrayValue,
