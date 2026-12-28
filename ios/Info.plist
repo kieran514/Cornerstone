@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleDisplayName</key><string>Cornerstone</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>UILaunchScreen</key><dict/>
+  <key>NSCameraUsageDescription</key><string>The camera tracks your movement and finds your position on the mapped street.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>GPS picks the part of the map to search.</string>
+  <key>UIRequiredDeviceCapabilities</key><array><string>arkit</string></array>
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
+  <!-- Enforce HTTPS globally while allowing local LAN HTTP only for Developer Mode PC sync. -->
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <!-- Recordings also show up in the Files app and over USB. -->
+  <key>UIFileSharingEnabled</key><true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+</dict></plist>

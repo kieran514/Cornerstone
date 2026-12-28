@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Corner matches</title>
+<style>
+:root{--bg:#0f1216;--panel:#181d24;--line:#2b333e;--ink:#e9edf2;--dim:#9aa6b4;--good:#ffd21f;--bad:#ff6b5e;--map:#5cc8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.g{display:flex;align-items:center;gap:6px}.g>span{color:var(--dim);font-size:12.5px;margin-right:2px}
+button{background:none;border:1px solid var(--line);color:var(--ink);padding:5px 11px;border-radius:6px;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#e9edf2;color:#10141a;border-color:#e9edf2}button:focus-visible,input:focus-visible{outline:2px solid var(--map);outline-offset:2px}
+label{display:flex;gap:6px;align-items:center;cursor:pointer}input[type=range]{width:150px;accent-color:var(--good)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:18px;padding:16px 18px;max-width:1500px;margin:auto}@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{position:relative}canvas{width:100%;display:block;border-radius:8px;background:#0a0c0f;cursor:crosshair}
+h1{font-size:21px;margin:0 0 2px;letter-spacing:-.01em}.big{font-size:34px;font-weight:650;line-height:1.1;font-variant-numeric:tabular-nums}.lost{color:var(--bad)}p{margin:6px 0;color:var(--dim)}
+aside>div{padding:12px 0;border-bottom:1px solid var(--line)}.k{display:flex;gap:8px;align-items:center;margin:5px 0;color:var(--ink)}.k i{width:18px;height:3px;border-radius:2px;flex:none}.k i.o{width:9px;height:9px;border-radius:50%;margin:0 4px}
+#zoom{width:100%;border-radius:6px;cursor:default}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:3px 0;font-weight:400}th{color:var(--dim);font-size:12.5px}td:first-child,th:first-child{text-align:left}
+</style>
+<header><div class="g" id="street"><span>Street</span></div><div class="g" id="cond"><span>Weather</span></div><div class="g" id="way"><span>Matching</span></div>
+<div class="g"><span>Photo</span><input type="range" id="n" min="0" max="11" value="6" aria-label="Photo"><b id="nn"></b></div>
+<div class="g"><label><input type="checkbox" id="bad"> Rejected matches</label><label><input type="checkbox" id="lit"> Brighten</label><label><input type="checkbox" id="pic" checked> Mapping photo</label></div></header>
+<main><div class="stage"><canvas id="c"></canvas></div><aside><div><h1 id="t"></h1><div class="big" id="e"></div><p id="d"></p></div>
+<div><canvas id="zoom" width="560" height="280"></canvas><p id="z">Point at a match to compare the two corners up close.</p></div>
+<div><div class="k"><i style="background:var(--good)"></i>agrees with the answer</div><div class="k"><i style="background:var(--bad)"></i>rejected</div><div class="k"><i class="o" style="background:var(--map)"></i>corner saved in the map</div><p>Top: the new photo. Bottom: a nearby saved view that shares its corners. The map holds only the blue corners; the mapping photo is shown here for comparison.</p></div>
+<div><table id="tab"></table></div></aside></main>
+<script>
+const $=i=>document.getElementById(i),S={street:"4700",cond:"rain",way:"now"},D={},I={},GAP=14;let P,V,A,B,W,H,hot=-1;
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v);
+function group(id,list){for(const[k,t]of list){const b=document.createElement("button");b.textContent=t;b.dataset.k=k;b.onclick=()=>{S[id]=k;if(id=="cond")$("lit").checked=k=="night";go()};$(id).append(b)}}
+group("street",[["900","1"],["2200","2"],["4700","3"],["6000","4"]]);group("cond",[["clear","Clear"],["rain","Rain"],["snow","Snowstorm"],["night","Night"]]);group("way",[["now","Current"],["sturdy","Sturdier"]]);
+const pic=u=>I[u]??=new Promise((r,x)=>{const i=new Image;i.onload=()=>r(i);i.onerror=x;i.src="img/"+u+".jpg"});
+let turn=0;
+async function go(){const me=++turn;for(const id of["street","cond","way"])for(const b of $(id).querySelectorAll("button"))b.setAttribute("aria-pressed",b.dataset.k==S[id]);
+ const d=D[S.street]??=await(await fetch(S.street+".json")).json();const n=+$("n").value;P=d.photos.find(p=>p.cond==S.cond&&p.n==n);const w=P.ways[S.way];
+ const a=await pic(P.name+($("lit").checked?"_lit":"")),b=await pic(S.street+"_map_"+w.view);if(me!=turn)return;[A,B,V,W,H]=[a,b,d.views[w.view],d.w,d.h];hot=-1;$("nn").textContent=n+1;
+ $("t").textContent={clear:"Clear day",rain:"Rain",snow:"Snowstorm",night:"Night"}[S.cond];const e=$("e"),lost=w.error==null||w.error>5;e.className="big"+(lost?" lost":"");e.textContent=w.error==null?"Not found":w.error>5?w.error.toFixed(0)+" m off":(w.error*100).toFixed(0)+" cm off";
+ $("d").textContent=w.agree+" corners agree"+(w.agree&&w.agree<20?" (unsure: under 20)":"")+". The saved view was filmed "+w.away+" m away.";
+ let h="<tr><th>This street, 12 photos</th><th>Found</th><th>Typical</th></tr>";for(const[c,t]of[["clear","Clear"],["rain","Rain"],["snow","Snowstorm"],["night","Night"]]){const q=d.photos.filter(p=>p.cond==c).map(p=>p.ways[S.way].error??999).sort((x,y)=>x-y),f=q.filter(x=>x<=5);h+=`<tr><td>${t}</td><td>${f.length} of ${q.length}</td><td>${f.length?Math.round(100*(f[(f.length-1)>>1]+f[f.length>>1])/2)+" cm":"–"}</td></tr>`}$("tab").innerHTML=h;draw();lens()}
+const shown=()=>P.ways[S.way].m.map((m,i)=>[m,i]).filter(([m])=>m[4]||$("bad").checked);
+function draw(){const c=$("c"),r=2;c.width=W*r;c.height=(2*H+GAP)*r;const x=c.getContext("2d");x.scale(r,r);x.drawImage(A,0,0,W,H);const y0=H+GAP;if($("pic").checked){x.drawImage(B,0,y0,W,H);x.fillStyle="#0a0c0f66";x.fillRect(0,y0,W,H)}
+ x.fillStyle=css("--map");for(const[u,v]of V){x.beginPath();x.arc(u,v+y0,1.7,0,7);x.fill()}
+ const L=shown();for(const pass of[0,1])for(const[m,i]of L){if(m[4]!=pass)continue;x.globalAlpha=hot<0?(pass?.6:.35):i==hot?1:.08;x.strokeStyle=css(pass?"--good":"--bad");x.lineWidth=i==hot?2.5:.8;x.beginPath();x.moveTo(m[0],m[1]);x.lineTo(m[2],m[3]+y0);x.stroke();x.globalAlpha=hot<0||i==hot?1:.3;x.lineWidth=1.3;for(const[u,v]of[[m[0],m[1]],[m[2],m[3]+y0]]){x.beginPath();x.arc(u,v,i==hot?7:3.2,0,7);x.stroke()}}x.globalAlpha=1}
+function lens(){const z=$("zoom"),x=z.getContext("2d");x.fillStyle="#0a0c0f";x.fillRect(0,0,560,280);if(hot<0){$("z").textContent="Point at a match to compare the two corners up close.";return}const m=P.ways[S.way].m[hot],r=32;x.imageSmoothingQuality="high";for(const[k,im,u,v]of[[0,A,m[0],m[1]],[1,B,m[2],m[3]]]){const s=im.width/W;x.drawImage(im,(u-r)*s,(v-r)*s,2*r*s,2*r*s,k*282,0,278,280);x.strokeStyle=css(m[4]?"--good":"--bad");x.lineWidth=2;x.beginPath();x.arc(k*282+139,140,16,0,7);x.stroke()}$("z").textContent=(m[4]?"Agrees with the answer. ":"Rejected. ")+"Left: new photo. Right: when mapped."}
+$("c").onmousemove=e=>{const b=e.target.getBoundingClientRect(),k=W/b.width,x=(e.clientX-b.left)*k,y=(e.clientY-b.top)*k;let best=18,h=-1;for(const[m,i]of shown())for(const[u,v]of[[m[0],m[1]],[m[2],m[3]+H+GAP]]){const d=Math.hypot(u-x,v-y);if(d<best)[best,h]=[d,i]}if(h!=hot){hot=h;draw();lens()}};$("c").onmouseleave=()=>{hot=-1;draw();lens()};
+$("n").oninput=go;$("lit").onchange=go;$("bad").onchange=$("pic").onchange=()=>{hot=-1;draw();lens()};go();
+</script></html>

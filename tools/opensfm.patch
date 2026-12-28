@@ -1,0 +1,30 @@
+diff --git a/opensfm/src/dense/openmvs_exporter.h b/opensfm/src/dense/openmvs_exporter.h
+index 817b5ed..89de0a5 100644
+--- a/opensfm/src/dense/openmvs_exporter.h
++++ b/opensfm/src/dense/openmvs_exporter.h
+@@ -1,3 +1,4 @@
++#include <cstdint>
+ // Isolating on a namespace to prevent collisions with opencv names
+ #define _USE_OPENCV
+ #include "third_party/openmvs/Interface.h"
+diff --git a/opensfm/src/map/defines.h b/opensfm/src/map/defines.h
+index 12da25a..dfaf2bf 100644
+--- a/opensfm/src/map/defines.h
++++ b/opensfm/src/map/defines.h
+@@ -1,3 +1,4 @@
++#include <cstdint>
+ #pragma once
+ #include <foundation/types.h>
+ 
+diff --git a/opensfm/src/sfm/CMakeLists.txt b/opensfm/src/sfm/CMakeLists.txt
+index ffc8d6e..5898380 100644
+--- a/opensfm/src/sfm/CMakeLists.txt
++++ b/opensfm/src/sfm/CMakeLists.txt
+@@ -7,6 +7,7 @@ set(SFM_FILES
+     src/ba_helpers.cc
+     src/tracks_helpers.cc
+     src/map_helpers.cc
++    src/mount_pitch.cc
+ )
+ add_library(sfm ${SFM_FILES})
+ target_link_libraries(sfm

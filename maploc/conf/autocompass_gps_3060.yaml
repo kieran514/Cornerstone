@@ -1,0 +1,32 @@
+# AutoCompass "raw GPS" supervision (Eq. 4), fine-tuned from the official OrienterNet
+# weights on a single 12GB GPU.
+# python -m maploc.train --config-name autocompass_gps_3060 experiment.name=my_run
+defaults:
+  - orienternet
+  - _self_
+experiment:
+  gpus: 1
+model:
+  gps_chunk_radius: 5  # meters; the paper finds 5 to 20 similar
+  score_batch_size: 4  # the score scale of the released weights, whatever our batch size
+  freeze_batch_normalization: true  # batches are too small to update the statistics
+  map_encoder:
+    unary_prior: true  # as in the released weights
+data:
+  scenes: [toulouse]
+  init_from_gps: true  # center the tile and search area at the GPS
+  return_gps: true
+  loading:
+    train:
+      batch_size: 2
+      num_workers: 6
+training:
+  lr: 2e-5  # lower than the 1e-4 used from scratch (our choice, not from the paper)
+  finetune_from_checkpoint: experiments/orienternet_mgl.ckpt
+  finetune_restore_optimizer: false  # reuse the Adam moments of that checkpoint
+  checkpoint_every_n_steps: 1000
+  trainer:
+    max_steps: 50000  # optimizer steps
+    accumulate_grad_batches: 6  # effective batch size of 12
+    precision: bf16-mixed  # fp16 overflows in the pretrained map encoder
+    val_check_interval: 6000  # batches, i.e. 1000 optimizer steps

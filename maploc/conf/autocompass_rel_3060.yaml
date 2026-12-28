@@ -1,0 +1,14 @@
+# AutoCompass "w/ rel. poses" supervision, its best variant: 0.1 * Eq. 7 + Eq. 11, without
+# GPS loss. The GPS only centers the map tiles. Fine-tuned from the OrienterNet weights.
+# python -m maploc.train --config-name autocompass_rel_3060 experiment.name=my_run
+defaults:
+  - autocompass_gps_3060
+  - _self_
+model:
+  gps_chunk_radius: null
+  relative_pose_loss: true
+  relative_rotation_weight: 0.1
+data:
+  return_gps: false
+  pair_max_distance: 100  # meters, within the same SfM cluster
+  # batch_size remains the number of images: 2 is one pair, so a step sees 6 pairs.

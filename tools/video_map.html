@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video on the map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+body{margin:0;height:100vh;height:100dvh;font:14px/1.45 system-ui,sans-serif;color:#1b1b19}#map{position:fixed;inset:0}
+#top,#bottom{position:fixed;z-index:1000;background:#fcfcfb;border-radius:8px;left:12px}
+#top{top:12px;width:min(340px,calc(100vw - 24px));padding:12px;box-sizing:border-box}#bottom{right:12px;bottom:26px;padding:10px 12px;display:flex;gap:14px;align-items:center}
+img#cam{width:100%;max-height:34vh;object-fit:contain;border-radius:4px;background:#e9e8e3}p{margin:8px 0 0;font-variant-numeric:tabular-nums}
+button{font:inherit;padding:7px 14px;border:0;border-radius:6px;background:#1b1b19;color:#fff;min-width:74px;cursor:pointer}input{flex:1;min-width:0;accent-color:#1b1b19}a{color:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #257de0;outline-offset:2px}.leaflet-control-zoom{display:none}
+</style></head><body><div id="map"></div>
+<div id="top"><img id="cam" alt="Video frame at the current position"><p id="info"></p><p id="key" hidden><b style="color:#1757ac">━</b> from the video &nbsp; <b style="color:#c2410c">╌</b> phone GPS, for comparison only</p></div>
+<div id="bottom"><button id="play">Play</button><input id="t" type="range" min="0" value="0" aria-label="Time in the video"><a href="3d.html">3D view</a></div>
+<script src="gpx.js"></script>
+<script>/*DATA*/
+const $=q=>document.querySelector(q),m=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, heights: Copernicus DEM'}).addTo(m);
+const all=L.polyline(D.p,{color:'#257de0',weight:4,opacity:.4}).addTo(m),done=L.polyline([],{color:'#257de0',weight:6}).addTo(m),car=L.circleMarker(D.p[0],{radius:8,color:'#fff',weight:3,fillColor:'#1757ac',fillOpacity:1}).addTo(m);
+m.fitBounds(all.getBounds().pad(.15));
+for(const g of window.GPX||[])L.polyline(g,{color:"#c2410c",weight:3,dashArray:"6 6",opacity:.9}).addTo(m).bringToBack();
+if((window.GPX||[]).length)$("#key").hidden=false;
+let k=0,timer;$('#t').max=D.p.length-1;
+function show(){$('#t').value=k;$('#cam').src=`frames/video/${D.f[k]}.jpg`;done.setLatLngs(D.p.slice(0,k+1));car.setLatLng(D.p[k]);if(!m.getBounds().pad(-.1).contains(D.p[k]))m.panTo(D.p[k]);
+$('#info').textContent=`${(D.f[k]/D.fps).toFixed(0)} s, height ${D.h[k].toFixed(0)} m, heading ${D.yaw[k].toFixed(0)}\u00b0, ${D.c[k]<.5?'unsure of the position':'position found'}`}
+function stop(){clearInterval(timer);timer=0;$('#play').textContent='Play'}
+$('#play').onclick=()=>{if(timer)return stop();if(k>=D.p.length-1)k=0;$('#play').textContent='Pause';timer=setInterval(()=>{k++;show();if(k>=D.p.length-1)stop()},140)};
+$('#t').oninput=e=>{k=+e.target.value;show()};show();
+</script></body></html>

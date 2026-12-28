@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><title>Cornerstone live</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;font:15px/1.35 -apple-system,system-ui,sans-serif;background:#fff;color:#1b1f24}#map{flex:1;min-height:0}#cam{position:absolute;right:10px;top:calc(10px + env(safe-area-inset-top));width:27vw;max-width:170px;border-radius:8px;z-index:900;background:#1b1f24}
+#bar{padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #d5d9de}#say{font-size:17px;font-weight:600;min-height:23px}#more{color:#545d68;min-height:40px;font-variant-numeric:tabular-nums}.row{display:flex;gap:12px;align-items:center;margin-top:8px}button{font:600 16px system-ui;padding:12px 20px;border:0;border-radius:8px;background:#0b57d0;color:#fff}button.on{background:#5f6771}label{color:#333b45}input{width:20px;height:20px;vertical-align:-4px}
+.me{width:0;height:0}.me svg{position:absolute;left:-22px;top:-22px}</style></head><body>
+<div id="map" role="application" aria-label="Map"></div><video id="cam" playsinline muted autoplay></video>
+<div id="bar"><div id="say" role="status">Ready</div><div id="more">Blue: GPS. Green: position from the photo.</div><div class="row"><button id="go">Start</button><label><input type="checkbox" id="rec" checked> Save photos on my PC</label></div></div>
+<script>
+const $=i=>document.getElementById(i),base=location.pathname.replace(/\/?$/,'/'),R=Math.PI/180,wrap=d=>((d+540)%360)-180;
+const map=L.map('map',{zoomControl:false}).setView([54,-2],5);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const gpsDot=L.circleMarker([0,0],{radius:7,color:'#fff',weight:2,fillColor:'#0b57d0',fillOpacity:1}),gpsRing=L.circle([0,0],{radius:1,color:'#0b57d0',weight:1,fillOpacity:.08}),gpsLine=L.polyline([],{color:'#0b57d0',weight:3,opacity:.6}).addTo(map),fixLine=L.polyline([],{color:'#12813f',weight:3}).addTo(map);
+const me=L.marker([0,0],{icon:L.divIcon({className:'me',html:'<svg width="44" height="44" viewBox="-22 -22 44 44"><path id="arrow" d="M0-20L9-5A10 10 0 1 1-9-5Z" fill="#12813f" stroke="#fff" stroke-width="2"/></svg>'}),zIndexOffset:900});
+let on=false,gps=[],gyro=null,north=null,turn=null,off=null,odd=null,fixes=0,asked=0,follow=true,session='',last=0,lock=null,stream=null,watch=null;
+map.on('dragstart',()=>follow=false);map.on('dblclick',()=>follow=true);
+const metres=(a,b)=>Math.hypot((b[0]-a[0])*110574,(b[1]-a[1])*111320*Math.cos(a[0]*R));
+function gpsAt(t){if(!gps.length)return null;let b=gps.findIndex(g=>g.t>t);if(b<0)return gps.at(-1);if(b===0)return gps[0];const p=gps[b-1],q=gps[b],u=(t-p.t)/(q.t-p.t);return{lat:p.lat+(q.lat-p.lat)*u,lon:p.lon+(q.lon-p.lon)*u,acc:p.acc,t}}
+// where the back camera looks, from the phone's own motion sensors; its zero is arbitrary, so a photo answer or the compass sets it
+function sensors(e){if(e.alpha==null)return;const a=e.alpha*R,b=e.beta*R,g=e.gamma*R,E=-(Math.cos(a)*Math.sin(g)+Math.sin(a)*Math.sin(b)*Math.cos(g)),N=-(Math.sin(a)*Math.sin(g)-Math.cos(a)*Math.sin(b)*Math.cos(g));if(Math.hypot(E,N)>.2)gyro=Math.atan2(E,N)/R;if(e.webkitCompassHeading!=null&&e.webkitCompassAccuracy>=0&&gyro!=null)north=wrap(e.webkitCompassHeading-gyro)}
+function where(){const g=gps.at(-1);if(!g)return null;if(!off)return[g.lat,g.lon,false];const old=(Date.now()-off.t)/1000,k=Math.max(0,Math.min(1,(90-old)/60));return[g.lat+off.lat*k,g.lon+off.lon*k,old<15]}
+function draw(){if(!on)return;requestAnimationFrame(draw);const p=where();if(!p)return;if(!map.hasLayer(me)){me.setLatLng(p).addTo(map);gpsDot.addTo(map);gpsRing.addTo(map);map.setView(p,19)}
+ const c=me.getLatLng(),s=metres([c.lat,c.lng],p)>30?1:.12;me.setLatLng([c.lat+(p[0]-c.lat)*s,c.lng+(p[1]-c.lng)*s]);const a=document.getElementById('arrow'),h=turn??north;if(a){a.setAttribute('fill',p[2]?'#12813f':'#5f6771');if(gyro!=null&&h!=null)a.setAttribute('transform',`rotate(${gyro+h})`)}
+ if(follow&&performance.now()-last>400){last=performance.now();map.panTo(me.getLatLng(),{animate:false})}}
+async function look(){if(!on)return;const v=$('cam'),g=gps.at(-1);if(!g||!v.videoWidth){$('say').textContent=g?'Waiting for the camera':'Waiting for GPS';return setTimeout(look,500)}
+ const begin=Date.now(),k=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);const faced=gyro,blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));let d;
+ const best=where();
+ try{const r=await fetch(base+'locate',{method:'POST',body:blob,signal:AbortSignal.timeout(15000),headers:{'X-Lat':best[0],'X-Lon':best[1],'X-Accuracy':g.acc,'X-Session':session,'X-Record':$('rec').checked?'1':'0','X-Meta':JSON.stringify({t:begin,gps:[g.lat,g.lon,g.acc,g.t],gyro:faced,north})}});d=await r.json();if(!r.ok)throw Error(d.error||r.status)}catch(e){$('say').textContent='No answer: '+(e.name==='TimeoutError'?'too slow':e.message);return setTimeout(look,2000)}
+ if(!on)return;asked++;const total=Date.now()-begin,then=gpsAt(begin); // now there is usually a GPS point on both sides of the photo
+
+ if(d.found){const o={lat:d.lat-then.lat,lon:d.lon-then.lon,t:begin},near=q=>q&&metres([q.lat,q.lon],[o.lat,o.lon])<8;
+  // an answer must fit the one before it (both moved along with GPS); a jump needs a second answer that says the same
+  const ok=d.sure&&(!off&&fixes===0||near(off)||near(odd)||!off);if(ok){const w=off&&near(off)?.6:1;off={lat:off&&w<1?off.lat+(o.lat-off.lat)*w:o.lat,lon:off&&w<1?off.lon+(o.lon-off.lon)*w:o.lon,t:begin};odd=null;fixes++;fixLine.addLatLng([d.lat,d.lon]);if(faced!=null){const h=wrap(d.yaw-faced);turn=turn==null?h:turn+wrap(h-turn)*.5}}else odd=o;
+  const away=metres([then.lat,then.lon],[d.lat,d.lon]);$('say').textContent=ok?`Found: GPS is ${away<10?away.toFixed(1):away.toFixed(0)} m away`:d.sure?'Found, but it jumped: checking again':'Unsure: not used'}
+ else $('say').textContent='Not found here: using GPS';
+ $('more').innerHTML=`${d.corners} corners agree. ${total} ms in all, ${d.ms} ms on the GPU.<br>${fixes} of ${asked} photos used. GPS says ±${Math.round(g.acc)} m.`;setTimeout(look,Math.max(0,1000-total))}
+$('go').onclick=async()=>{const b=$('go');if(on){on=false;b.textContent='Start';b.classList.remove('on');stream?.getTracks().forEach(t=>t.stop());navigator.geolocation.clearWatch(watch);lock?.release?.();$('say').textContent='Stopped';return}
+ b.disabled=true;$('say').textContent='Starting: allow camera, location and motion';
+ try{if(!window.isSecureContext)throw Error('open this page with its https address');if(window.DeviceOrientationEvent?.requestPermission)await DeviceOrientationEvent.requestPermission().catch(()=>{});
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});$('cam').srcObject=stream;$('cam').play().catch(()=>{});  // look() waits for the picture
+
+  addEventListener('deviceorientation',sensors);watch=navigator.geolocation.watchPosition(p=>{const g={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy,t:p.timestamp};gps.push(g);if(gps.length>300)gps.shift();gpsDot.setLatLng([g.lat,g.lon]);gpsRing.setLatLng([g.lat,g.lon]).setRadius(g.acc);gpsLine.addLatLng([g.lat,g.lon])},e=>$('say').textContent='GPS: '+e.message,{enableHighAccuracy:true,maximumAge:0});
+  try{lock=await navigator.wakeLock?.request('screen')}catch{}
+  session=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');on=true;off=odd=turn=null;fixes=asked=0;b.textContent='Stop';b.classList.add('on');draw();look()}catch(e){stream?.getTracks().forEach(t=>t.stop());if(watch!=null)navigator.geolocation.clearWatch(watch);$('say').textContent='Cannot start: '+e.message}finally{b.disabled=false}};
+fetch(base+'health').then(r=>r.json()).then(d=>{if(!d.ok)$('say').textContent=d.error}).catch(()=>$('say').textContent='The server is not answering');
+</script></body></html>

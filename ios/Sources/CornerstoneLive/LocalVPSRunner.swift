@@ -1,0 +1,409 @@
+import CoreImage
+import CoreML
+import CryptoKit
+import Foundation
+
+/// On-device iOS VPS runner:
+///   1. Downloads `index.json` (~5 KB) at startup, fails fast in <1 ms if the user's region isn't mapped,
+///      and streams only nearby S2 `.cbin` cells on demand as the user walks (cached offline, 24-cell LRU RAM cap).
+///   2. Verifies optional SHA-256 checksums and enforces a 5 MB per-tile cap before parsing.
+///   3. Runs bundled CoreML `DINOv2Look.mlpackage` + `ALIKEDLocal.mlpackage` on Apple Neural Engine (~40 ms).
+///   4. Calls pure-Swift `LocalArea.locate` (PQ-32 dequant + mutual-NN + 2-pt Upright PnP) with zero server compute.
+final class LocalVPSRunner {
+    struct Manifest: Decodable {
+        let level: Int
+        let codebook: String
+        let cells: [String]
+        let files: [String: [String]]
+        let sha256: [String: String]?
+    }
+
+    private let baseURL: URL
+    private let cacheDir: URL
+    private var manifest: Manifest?
+    private var codebook: Codebook?
+    private var loadedCells: [String: [MobileCell]] = [:]
+    private var loadedOrder: [String] = []
+    private let maxMemoryCells = 24       // ~12 MB RAM cap so older 3 GB iPhones (XR / SE 2) never jetsam
+    private let maxTileBytes = 5_242_880  // 5 MB hard cap per downloaded tile for safety
+    private var activeAreaKey: [String] = []
+    private var activeArea: LocalArea?
+    private var dinoModel: MLModel?
+    private var alikedLandModel: MLModel?
+    private var alikedPortModel: MLModel?
+    private var lightGlueModel: MLModel?
+    private var modelLoadTask: Task<(MLModel?, MLModel?, MLModel?, MLModel?), Never>?
+    private let ci = CIContext()
+
+    init?(cdnURLString: String) {
+        let trimmed = cdnURLString.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let u = URL(string: trimmed), u.host != nil else { return nil }
+        self.baseURL = u
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        self.cacheDir = caches.appendingPathComponent("CornerstoneS2Cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        // Load CoreML models off the main thread so tapping Start never freezes UI
+        self.modelLoadTask = Task.detached(priority: .userInitiated) {
+            let cfg = MLModelConfiguration()
+            cfg.computeUnits = .all
+            func load(_ name: String) -> MLModel? {
+                if let c = Bundle.main.url(forResource: name, withExtension: "mlmodelc") {
+                    return try? MLModel(contentsOf: c, configuration: cfg)
+                }
+                if let p = Bundle.main.url(forResource: name, withExtension: "mlpackage"),
+                   let c = try? MLModel.compileModel(at: p) {
+                    return try? MLModel(contentsOf: c, configuration: cfg)
+                }
+                return nil
+            }
+            return (load("DINOv2Look"), load("ALIKEDLocal"), load("ALIKEDLocalPortrait"), load("LightGlueALIKED"))
+        }
+    }
+
+    /// Non-blocking check that CoreML bundles exist in the app target (never blocks main thread).
+    var modelsReady: Bool {
+        if dinoModel != nil && (alikedLandModel != nil || alikedPortModel != nil) { return true }
+        let hasD = Bundle.main.url(forResource: "DINOv2Look", withExtension: "mlmodelc") != nil || Bundle.main.url(forResource: "DINOv2Look", withExtension: "mlpackage") != nil
+        let hasA = Bundle.main.url(forResource: "ALIKEDLocal", withExtension: "mlmodelc") != nil || Bundle.main.url(forResource: "ALIKEDLocal", withExtension: "mlpackage") != nil
+        return hasD && hasA
+    }
+
+    private func ensureModelsLoaded() async -> (MLModel, MLModel?, MLModel?, MLModel?)? {
+        if let d = dinoModel, (alikedLandModel != nil || alikedPortModel != nil) { return (d, alikedLandModel, alikedPortModel, lightGlueModel) }
+        if let task = modelLoadTask {
+            let (d, al, ap, lg) = await task.value
+            dinoModel = d; alikedLandModel = al; alikedPortModel = ap; lightGlueModel = lg; modelLoadTask = nil
+        }
+        guard let d = dinoModel, (alikedLandModel != nil || alikedPortModel != nil) else { return nil }
+        return (d, alikedLandModel, alikedPortModel, lightGlueModel)
+    }
+
+    private func verifyDigest(_ data: Data, expectedHex: String?) -> Bool {
+        guard data.count <= maxTileBytes else { return false }
+        guard let expectedHex, !expectedHex.isEmpty else { return true }
+        let hex = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return hex == expectedHex.lowercased()
+    }
+
+    private func fetchCached(relPath: String, preferFresh: Bool = false, expectedSHA256: String? = nil) async throws -> Data {
+        let safeName = relPath.replacingOccurrences(of: "/", with: "_")
+        let local = cacheDir.appendingPathComponent(safeName)
+        if !preferFresh, let d = try? Data(contentsOf: local), !d.isEmpty, verifyDigest(d, expectedHex: expectedSHA256) { return d }
+        let url = baseURL.appendingPathComponent(relPath)
+        var req = URLRequest(url: url, timeoutInterval: preferFresh ? 3.5 : 10.0)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        if let (data, resp) = try? await URLSession.shared.data(for: req),
+           let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode), !data.isEmpty,
+           verifyDigest(data, expectedHex: expectedSHA256) {
+            try? data.write(to: local, options: .atomic)
+            return data
+        }
+        if let d = try? Data(contentsOf: local), !d.isEmpty, verifyDigest(d, expectedHex: expectedSHA256) { return d }  // offline fallback
+        throw URLError(.notConnectedToInternet)
+    }
+
+    /// Prefetch manifest, fail fast if this region isn't mapped, and stream only nearby S2 cells on demand.
+    func prepareArea(lat: Double, lon: Double, radiusM: Double = 60.0) async throws -> LocalArea? {
+        if manifest == nil {
+            let idxData = try await fetchCached(relPath: "index.json", preferFresh: true)
+            manifest = try JSONDecoder().decode(Manifest.self, from: idxData)
+        }
+        guard let manifest else { return nil }
+        // Fail fast BEFORE downloading codebook or any tile if this GPS region has zero mapped S2 cells!
+        let wanted = S2.around(lat: lat, lon: lon, metres: radiusM, level: manifest.level).filter { manifest.files[$0] != nil }
+        guard !wanted.isEmpty else { return nil }
+
+        if codebook == nil {
+            let cbData = try await fetchCached(relPath: manifest.codebook, expectedSHA256: manifest.sha256?[manifest.codebook])
+            codebook = Codebook(bytes: cbData)
+        }
+        if wanted == activeAreaKey, let area = activeArea { return area }
+
+        var cells: [MobileCell] = []
+        var allCellsComplete = true
+        for tok in wanted {
+            if let cached = loadedCells[tok] {
+                cells.append(contentsOf: cached)
+                continue
+            }
+            let expectedFiles = manifest.files[tok] ?? []
+            var parsed: [MobileCell] = []
+            for fname in expectedFiles {
+                if let d = try? await fetchCached(relPath: fname, expectedSHA256: manifest.sha256?[fname]), let cell = MobileCell(bytes: d) {
+                    parsed.append(cell)
+                }
+            }
+            if !parsed.isEmpty {
+                cells.append(contentsOf: parsed)
+            }
+            // Only cache the cell in RAM once EVERY .cbin file in that cell succeeded; partial downloads retry next tick!
+            if parsed.count == expectedFiles.count && !parsed.isEmpty {
+                loadedCells[tok] = parsed
+                loadedOrder.removeAll { $0 == tok }
+                loadedOrder.append(tok)
+                while loadedOrder.count > maxMemoryCells {
+                    let victim = loadedOrder.removeFirst()
+                    if !wanted.contains(victim) { loadedCells.removeValue(forKey: victim) }
+                }
+            } else {
+                allCellsComplete = false
+            }
+        }
+        guard !cells.isEmpty else { return nil }
+        let area = LocalArea(cells: cells)
+        // Only lock activeAreaKey when every tile downloaded cleanly so partial cells retry on the next tick
+        if allCellsComplete {
+            activeAreaKey = wanted
+            activeArea = area
+        } else {
+            activeAreaKey = []
+            activeArea = nil
+        }
+        return area
+    }
+
+    private struct LetterboxFrame {
+        let array: MLMultiArray
+        let scaledW: Double
+        let scaledH: Double
+        let x0: Int, y0: Int, x1: Int, y1: Int
+    }
+
+    /// Aspect-preserving letterbox into (width, height): preserves square pixels in BOTH portrait and landscape
+    /// so ALIKED convolutions see undistorted geometry AND fx == fy stays mathematically exact!
+    private func renderRGBLetterbox(_ image: CIImage, width: Int, height: Int, normalizeImageNet: Bool) -> LetterboxFrame? {
+        let srcW = max(Double(image.extent.width), 1.0), srcH = max(Double(image.extent.height), 1.0)
+        let s = min(Double(width) / srcW, Double(height) / srcH)
+        let sw = max(1, Int(round(srcW * s))), sh = max(1, Int(round(srcH * s)))
+        let padX = (width - sw) / 2, padY = (height - sh) / 2
+
+        let scaled = image.transformed(
+            by: CGAffineTransform(translationX: -image.extent.origin.x, y: -image.extent.origin.y)
+                .concatenating(CGAffineTransform(scaleX: CGFloat(Double(sw) / srcW), y: CGFloat(Double(sh) / srcH)))
+        )
+        var rgba = [UInt8](repeating: 0, count: sw * sh * 4)
+        ci.render(scaled, toBitmap: &rgba, rowBytes: sw * 4, bounds: CGRect(x: 0, y: 0, width: sw, height: sh), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+
+        guard let arr = try? MLMultiArray(shape: [1, 3, NSNumber(value: height), NSNumber(value: width)], dataType: .float32) else { return nil }
+        let ptr = arr.dataPointer.assumingMemoryBound(to: Float.self)
+        let hw = width * height
+        // Fill neutral background (ImageNet mean = 0.0 after norm; 0.5 mid-gray for ALIKED)
+        let padVal: Float = normalizeImageNet ? 0.0 : 0.5
+        for i in 0..<(3 * hw) { ptr[i] = padVal }
+
+        let mean: [Float] = normalizeImageNet ? [0.485, 0.456, 0.406] : [0, 0, 0]
+        let std: [Float] = normalizeImageNet ? [0.229, 0.224, 0.225] : [1, 1, 1]
+        for y in 0..<sh {
+            let dstRow = (padY + y) * width + padX
+            let srcRow = y * sw
+            for x in 0..<sw {
+                let si = (srcRow + x) * 4, di = dstRow + x
+                ptr[di] = (Float(rgba[si]) / 255.0 - mean[0]) / std[0]
+                ptr[hw + di] = (Float(rgba[si + 1]) / 255.0 - mean[1]) / std[1]
+                ptr[2 * hw + di] = (Float(rgba[si + 2]) / 255.0 - mean[2]) / std[2]
+            }
+        }
+        return LetterboxFrame(array: arr, scaledW: Double(sw), scaledH: Double(sh), x0: padX, y0: padY, x1: padX + sw, y1: padY + sh)
+    }
+
+    /// Safely extract a flat row-major [Float] from any CoreML MLMultiArray — handles non-contiguous strides,
+    /// float32, float16 (arm64), and double without ever misreading padded memory gaps on a real iPhone.
+    private func readFloats(_ arr: MLMultiArray) -> [Float] {
+        let shape = arr.shape.map { $0.intValue }
+        let strides = arr.strides.map { $0.intValue }
+        let total = shape.reduce(1, *)
+        guard total > 0 else { return [] }
+
+        var expectedStride = 1
+        var isContiguous = (shape.count == strides.count)
+        if isContiguous {
+            for d in stride(from: shape.count - 1, through: 0, by: -1) {
+                if shape[d] > 1 && strides[d] != expectedStride {
+                    isContiguous = false
+                    break
+                }
+                expectedStride *= shape[d]
+            }
+        }
+
+        if isContiguous {
+            if arr.dataType == .float32 {
+                let p = arr.dataPointer.assumingMemoryBound(to: Float.self)
+                return Array(UnsafeBufferPointer(start: p, count: total))
+            }
+            #if arch(arm64)
+            if arr.dataType == .float16 {
+                let p = arr.dataPointer.assumingMemoryBound(to: Float16.self)
+                return (0..<total).map { Float(p[$0]) }
+            }
+            #endif
+        }
+
+        // Strided / generic fallback: compute exact element offset from shape & strides
+        var out = [Float](repeating: 0, count: total)
+        let dims = shape.count
+        var coords = [Int](repeating: 0, count: dims)
+        let f32Ptr = arr.dataType == .float32 ? arr.dataPointer.assumingMemoryBound(to: Float.self) : nil
+        #if arch(arm64)
+        let f16Ptr = arr.dataType == .float16 ? arr.dataPointer.assumingMemoryBound(to: Float16.self) : nil
+        #endif
+        for idx in 0..<total {
+            var off = 0
+            for d in 0..<dims { off += coords[d] * strides[d] }
+            if let p = f32Ptr {
+                out[idx] = p[off]
+            } else {
+                #if arch(arm64)
+                if let p16 = f16Ptr {
+                    out[idx] = Float(p16[off])
+                } else {
+                    out[idx] = arr[off].floatValue
+                }
+                #else
+                out[idx] = arr[off].floatValue
+                #endif
+            }
+            for d in stride(from: dims - 1, through: 0, by: -1) {
+                coords[d] += 1
+                if coords[d] < shape[d] { break }
+                coords[d] = 0
+            }
+        }
+        return out
+    }
+
+    /// Run static 500x500 CoreML LightGlueALIKED on one (query, mapView) pair with explicit padding masks.
+    private func matchLightGlue(_ model: MLModel, qNorm: [[Float]], qDesc: [Float], mNorm: [[Float]], mDesc: [Float]) -> [(Int, Int)] {
+        let N = 500, D = 128
+        let nq = min(qNorm.count, N), nm = min(mNorm.count, N)
+        guard nq >= 8, nm >= 8,
+              let k0 = try? MLMultiArray(shape: [1, NSNumber(value: N), 2], dataType: .float32),
+              let d0 = try? MLMultiArray(shape: [1, NSNumber(value: N), NSNumber(value: D)], dataType: .float32),
+              let m0 = try? MLMultiArray(shape: [1, NSNumber(value: N)], dataType: .float32),
+              let k1 = try? MLMultiArray(shape: [1, NSNumber(value: N), 2], dataType: .float32),
+              let d1 = try? MLMultiArray(shape: [1, NSNumber(value: N), NSNumber(value: D)], dataType: .float32),
+              let m1 = try? MLMultiArray(shape: [1, NSNumber(value: N)], dataType: .float32) else { return [] }
+
+        let k0p = k0.dataPointer.assumingMemoryBound(to: Float.self)
+        let d0p = d0.dataPointer.assumingMemoryBound(to: Float.self)
+        let m0p = m0.dataPointer.assumingMemoryBound(to: Float.self)
+        let k1p = k1.dataPointer.assumingMemoryBound(to: Float.self)
+        let d1p = d1.dataPointer.assumingMemoryBound(to: Float.self)
+        let m1p = m1.dataPointer.assumingMemoryBound(to: Float.self)
+
+        k0p.initialize(repeating: 0, count: N * 2)
+        d0p.initialize(repeating: 0, count: N * D)
+        m0p.initialize(repeating: 0, count: N)
+        k1p.initialize(repeating: 0, count: N * 2)
+        d1p.initialize(repeating: 0, count: N * D)
+        m1p.initialize(repeating: 0, count: N)
+
+        for i in 0..<nq {
+            k0p[i * 2] = qNorm[i][0]; k0p[i * 2 + 1] = qNorm[i][1]
+            m0p[i] = 1.0
+            let b = i * D
+            for c in 0..<D { d0p[b + c] = qDesc[b + c] }
+        }
+        for i in 0..<nm {
+            k1p[i * 2] = mNorm[i][0]; k1p[i * 2 + 1] = mNorm[i][1]
+            m1p[i] = 1.0
+            let b = i * D
+            for c in 0..<D { d1p[b + c] = mDesc[b + c] }
+        }
+
+        let inputs: [String: Any] = ["kpts0": k0, "desc0": d0, "mask0": m0, "kpts1": k1, "desc1": d1, "mask1": m1]
+        guard let provider = try? MLDictionaryFeatureProvider(dictionary: inputs),
+              let out = try? model.prediction(from: provider),
+              let matchArr = out.featureValue(for: "matches0")?.multiArrayValue else { return [] }
+
+        let mp = readFloats(matchArr)
+        var pairs: [(Int, Int)] = []
+        pairs.reserveCapacity(128)
+        for qi in 0..<min(nq, mp.count) {
+            let raw = mp[qi]
+            if raw >= -0.25 {
+                let mi = Int(raw.rounded())
+                if mi >= 0 && mi < nm { pairs.append((qi, mi)) }
+            }
+        }
+        return pairs
+    }
+
+    /// Run full on-device localization for one upright CIImage (portrait or landscape). Returns MatchResult + elapsed ms.
+    func localize(uprightImage: CIImage, fovDeg: Double, gCam: [Double], lat: Double, lon: Double) async -> (LocalArea.MatchResult?, Double, String) {
+        let t0 = Date()
+        guard let (dino, alLand, alPort, lightGlue) = await ensureModelsLoaded() else {
+            return (nil, 0, "Add DINOv2Look, ALIKEDLocal* & LightGlueALIKED .mlpackage (run tools/export_coreml_vps.py)")
+        }
+        guard let area = try? await prepareArea(lat: lat, lon: lon), let cb = codebook else {
+            return (nil, Date().timeIntervalSince(t0) * 1000, "This area isn't mapped yet — only community-mapped streets are supported")
+        }
+
+        // 1. DINOv2-S/14 global descriptor (aspect-preserving 224x224 -> 384-d)
+        guard let xDino = renderRGBLetterbox(uprightImage, width: 224, height: 224, normalizeImageNet: true),
+              let outDino = try? dino.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xDino.array])),
+              let dArr = outDino.featureValue(for: "descriptor")?.multiArrayValue else {
+            return (nil, Date().timeIntervalSince(t0) * 1000, "DINOv2 CoreML inference failed")
+        }
+        var qLook = readFloats(dArr)
+        let lNorm = max(sqrt(qLook.reduce(0) { $0 + $1 * $1 }), 1e-6)
+        for i in 0..<qLook.count { qLook[i] /= lNorm }
+
+        // 2. End-to-end ALIKED-N16 with exact SDDH descriptor head (native 480x640 portrait or 640x480 landscape!)
+        let isPortrait = uprightImage.extent.height > uprightImage.extent.width
+        let usePort = isPortrait && alPort != nil
+        let aliked = (usePort ? alPort : (alLand ?? alPort))!
+        let W = usePort ? 480 : 640, H = usePort ? 640 : 480
+        guard let xAl = renderRGBLetterbox(uprightImage, width: W, height: H, normalizeImageNet: false),
+              let outAl = try? aliked.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xAl.array])),
+              let kArr = outAl.featureValue(for: "keypoints")?.multiArrayValue,
+              let sArr = outAl.featureValue(for: "scores")?.multiArrayValue,
+              let fArr = outAl.featureValue(for: "descriptors")?.multiArrayValue else {
+            return (nil, Date().timeIntervalSince(t0) * 1000, "ALIKED CoreML inference failed")
+        }
+        let kVals = readFloats(kArr)
+        let sVals = readFloats(sArr)
+        let fVals = readFloats(fArr)
+        let nKpts = sVals.count
+        let fD = 128
+
+        let minX = Double(xAl.x0 + 3), maxX = Double(xAl.x1 - 3)
+        let minY = Double(xAl.y0 + 3), maxY = Double(xAl.y1 - 3)
+        var qUV: [[Double]] = []
+        var qDesc: [Float] = []
+        qUV.reserveCapacity(nKpts)
+        qDesc.reserveCapacity(nKpts * fD)
+        for i in 0..<nKpts {
+            if sVals[i] < 0.05 { continue }
+            let px = Double(kVals[i * 2]), py = Double(kVals[i * 2 + 1])
+            if px < minX || px > maxX || py < minY || py > maxY { continue }
+            qUV.append([px, py])
+            let base = i * fD
+            var n2: Float = 0
+            for c in 0..<fD { let v = fVals[base + c]; qDesc.append(v); n2 += v * v }
+            let inv = 1.0 / max(sqrt(n2), 1e-6)
+            let dst = qDesc.count - fD
+            for c in 0..<fD { qDesc[dst + c] *= inv }
+        }
+
+        // 3. Exact isotropic focal length in letterboxed/native canvas (works identically in portrait & landscape!)
+        let f = xAl.scaledW / 2.0 / tan(fovDeg * .pi / 360.0)
+        let cx = Double(xAl.x0) + xAl.scaledW / 2.0
+        let cy = Double(xAl.y0) + xAl.scaledH / 2.0
+        let lgMatcher: (([[Float]], [Float], [[Float]], [Float]) -> [(Int, Int)])? = lightGlue.map { lg in
+            { [weak self] qn, qd, mn, md in
+                self?.matchLightGlue(lg, qNorm: qn, qDesc: qd, mNorm: mn, mDesc: md) ?? []
+            }
+        }
+        let res = area.locate(
+            queryLook: qLook, queryUV: qUV, queryDesc: qDesc,
+            fx: f, fy: f, cx: cx, cy: cy,
+            gCam: gCam, gpsLat: lat, gpsLon: lon, codebook: cb,
+            imageWidth: Double(W), imageHeight: Double(H),
+            pairMatcher: lgMatcher
+        )
+        let ms = Date().timeIntervalSince(t0) * 1000.0
+        let msg = res == nil ? "Street not recognised (local)" : (res!.sure ? "Matched locally, \(res!.inliers) corners" : "Match unsure (local)")
+        return (res, ms, msg)
+    }
+}

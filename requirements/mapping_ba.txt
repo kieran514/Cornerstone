@@ -1,0 +1,6 @@
+# Bundle adjustment only (tools/splat/local_ba.py). Its GPU kernel needs a newer PyTorch than MapAnything was tested with.
+torch==2.14.1
+numpy==2.5.5
+scipy==1.18.1
+pycolmap==4.2.1
+opencv-python-headless==5.1.0.95

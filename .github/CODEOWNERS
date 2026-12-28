@@ -1,0 +1,7 @@
+# Protect CI workflows, validator, takedowns, community tiles, and core code
+/.github/ @kieran514
+/community_tiles/ @kieran514
+/tools/ @kieran514
+/vps/ @kieran514
+/ios/ @kieran514
+/LICENSE @kieran514
