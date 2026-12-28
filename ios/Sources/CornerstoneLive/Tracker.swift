@@ -119,7 +119,7 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             let fovDeg = across * 180.0 / .pi
             Task.detached(priority: .userInitiated) { [weak self] in
                 let (res, ms, msg) = await local.localize(uprightImage: uprightImg, fovDeg: fovDeg, gCam: upCam, lat: from.latitude, lon: from.longitude)
-                await MainActor.run {
+                await MainActor.run { [weak self] in
                     guard let self, mine == self.run, self.on else { return }
                     self.busy = false
                     self.asked += 1

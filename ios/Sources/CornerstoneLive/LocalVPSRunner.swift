@@ -341,7 +341,7 @@ final class LocalVPSRunner {
 
         // 1. DINOv2-S/14 global descriptor (aspect-preserving 224x224 -> 384-d)
         guard let xDino = renderRGBLetterbox(uprightImage, width: 224, height: 224, normalizeImageNet: true),
-              let outDino = try? dino.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xDino.array])),
+              let outDino = try? await dino.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xDino.array])),
               let dArr = outDino.featureValue(for: "descriptor")?.multiArrayValue else {
             return (nil, Date().timeIntervalSince(t0) * 1000, "DINOv2 CoreML inference failed")
         }
@@ -355,7 +355,7 @@ final class LocalVPSRunner {
         let aliked = (usePort ? alPort : (alLand ?? alPort))!
         let W = usePort ? 480 : 640, H = usePort ? 640 : 480
         guard let xAl = renderRGBLetterbox(uprightImage, width: W, height: H, normalizeImageNet: false),
-              let outAl = try? aliked.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xAl.array])),
+              let outAl = try? await aliked.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": xAl.array])),
               let kArr = outAl.featureValue(for: "keypoints")?.multiArrayValue,
               let sArr = outAl.featureValue(for: "scores")?.multiArrayValue,
               let fArr = outAl.featureValue(for: "descriptors")?.multiArrayValue else {
