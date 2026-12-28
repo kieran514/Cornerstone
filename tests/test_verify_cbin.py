@@ -48,7 +48,7 @@ def _make_valid_bundle(
     ) + pad
     assert len(hdr) == HEADER_SIZE
     c2w = np.broadcast_to(np.eye(4, dtype="<f4"), (n_views, 4, 4)).copy()
-    look = np.ones((n_views, look_dim), dtype="<f4") / np.sqrt(float(look_dim))
+    look = (np.ones((n_views, look_dim), dtype="<f4") / np.sqrt(float(look_dim))).astype("<f4")
     counts = np.full(n_views, pts_per_view, dtype="<u4")
     xyz = np.zeros((n_pts, 3), dtype="<i2")
     pq = np.zeros((n_pts, M), dtype=np.uint8)
