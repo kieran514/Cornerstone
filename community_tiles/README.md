@@ -13,3 +13,15 @@ Every Pull Request is checked by the validator on `main`:
 - no name that is already live, so use a new `TAG` for every recording
 
 A maintainer reviews it. After the merge, the tiles go live on their own.
+| `*.mly_brrgiutfou.cbin` | laye | 17 May 2024 | [Mapillary `bRrGiUTFou1QHg7YWNdk5M`](https://www.mapillary.com/app/?pKey=414373681501348) |
+| `*.mly_ad95rsmzaj.cbin` | southglos | 09 February 2026 | [Mapillary `Ad95rsMZaj1LhHwIW36xVY`](https://www.mapillary.com/app/?pKey=907851001780733) |
+| `*.mly_brrgiutfou.cbin` | laye | 17 May 2024 | [Mapillary `bRrGiUTFou1QHg7YWNdk5M`](https://www.mapillary.com/app/?pKey=414373681501348) |
+| `*.mly_353btmyy7z.cbin` | adam2 | 08 September 2020 | [Mapillary `353btmyy7zayivpriffben`](https://www.mapillary.com/app/?pKey=1633660893511415) |
+| `*.mly_353btmyy7z.cbin` | adam2 | 08 September 2020 | [Mapillary `353btmyy7zayivpriffben`](https://www.mapillary.com/app/?pKey=1633660893511415) |
+| `*.mly_jjb0nrza50.cbin` | adam2 | 08 September 2020 | [Mapillary `jjb0nrza5039kldzwts9rc`](https://www.mapillary.com/app/?pKey=2995568107342815) |
+| `*.mly_9p6z6cjkxw.cbin` | adam2 | 08 September 2020 | [Mapillary `9p6z6cjkxwg4xi8f2ci76a`](https://www.mapillary.com/app/?pKey=319507173137400) |
+| `*.mly_f3ofvf63ra.cbin` | adam2 | 08 September 2020 | [Mapillary `f3ofvf63ra0gdxzlle0kmo`](https://www.mapillary.com/app/?pKey=470525210842162) |
+| `*.mly_ukmvwllc3m.cbin` | edloach | 07 March 2015 | [Mapillary `uKmvWllc3m_JUErp4L7gfA`](https://www.mapillary.com/app/?pKey=201700845100050) |
+| `*.mly_44cbee2nf1.cbin` | adam2 | 08 September 2020 | [Mapillary `44cbee2nf1q2don0gis1h3`](https://www.mapillary.com/app/?pKey=1044850112711436) |
+| `*.mly_ugcjam84uj.cbin` | adam2 | 09 July 2020 | [Mapillary `ugcjam84ujva9tl6qe97ft`](https://www.mapillary.com/app/?pKey=3928329527273945) |
+| `*.mly_9j196vjs1i.cbin` | adam2 | 09 July 2020 | [Mapillary `9j196vjs1i6xrer2mx6dpw`](https://www.mapillary.com/app/?pKey=470219454047679) |
