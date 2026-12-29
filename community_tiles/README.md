@@ -71,3 +71,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_78zpkrtqg2.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `78zpkRTqG2hcHj`](https://www.mapillary.com/app/?pKey=1112011814488481) |
 | `*.mly_ufgqqlekm6.cbin` | swinetown (Mapillary) | 26 June 2026 | [Mapillary `UFGQqleKM60dbh`](https://www.mapillary.com/app/?pKey=3084165321780459) |
 | `*.mly_osjk4soft2.cbin` | swinetown (Mapillary) | 26 June 2026 | [Mapillary `OsJK4SoFt2mTqU`](https://www.mapillary.com/app/?pKey=1704177987143274) |
+| `*.kv_1338255.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
