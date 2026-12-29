@@ -60,3 +60,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.pmx_6e43cc4607.cbin` | Robot8A (Panoramax) | 17 November 2024 | [Panoramax `6e43cc46-0717-`](https://api.panoramax.xyz/#focus=pic&pic=77e4e092-934d-4b9b-8dec-c14b0cc30513) |
 | `*.mly_f5o5ugxs8m.cbin` | yannick01 (Mapillary) | 22 September 2020 | [Mapillary `f5o5ugxs8mc9h7`](https://www.mapillary.com/app/?pKey=1644281855766567) |
 | `*.mly_jnzohwv022.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `jnzohwv0227jew`](https://www.mapillary.com/app/?pKey=257906256025528) |
+| `*.mly_77e1w1t0ga.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `77e1w1t0ga7025`](https://www.mapillary.com/app/?pKey=480421786407069) |
