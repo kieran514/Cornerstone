@@ -91,3 +91,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_qbh2egj6vl.cbin` | erias (Mapillary) | 28 July 2022 | [Mapillary `qBH2eGj6vLEkrM`](https://www.mapillary.com/app/?pKey=1031965187761012) |
 | `*.mly_s76ievzu1z.cbin` | erias (Mapillary) | 28 July 2022 | [Mapillary `S76iEVZu1zF5rf`](https://www.mapillary.com/app/?pKey=1280386389209578) |
 | `*.mly_v5yr2dtrpa.cbin` | wasd42 (Mapillary) | 12 November 2025 | [Mapillary `V5Yr2DTRPAG68e`](https://www.mapillary.com/app/?pKey=858468296743265) |
+| `*.mly_yqtgdzj8t0.cbin` | RyanBush (Mapillary) | 03 April 2026 | [Mapillary `YqtGdZJ8T03ShI`](https://www.mapillary.com/app/?pKey=1653665708999502) |
