@@ -31,3 +31,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_ilvegs_rds.cbin` | laye | 27 January 2019 | [Mapillary `ilVEgS_rdsgaVs_bpwmu6g`](https://www.mapillary.com/app/?pKey=892312494828776) |
 | `*.mly_1hrtmpdsje.cbin` | adam2 | 13 July 2017 | [Mapillary `1hrtmpdsjer7opujdamgv8`](https://www.mapillary.com/app/?pKey=219967286219314) |
 | `*.mly_9yuooiwe-y.cbin` | adam2 | 11 September 2017 | [Mapillary `9yUOOIwE-ydYdnkaVpbtQA`](https://www.mapillary.com/app/?pKey=1458594404485636) |
+| `*.mly_l5pom9lq64.cbin` | adam2 | 08 September 2020 | [Mapillary `l5pom9lq64cj3qdh9f50aj`](https://www.mapillary.com/app/?pKey=1184029758735726) |
