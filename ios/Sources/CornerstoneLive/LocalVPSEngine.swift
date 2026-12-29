@@ -331,6 +331,318 @@ enum UprightPnP {
         ]
         return PoseResult(rC2W: Rc2w, tC2W: tc2w, inliers: bestInliers)
     }
+
+    /// One cached frame of raw 2D-3D LightGlue matches linked to its rigid ARKit VIO camera pose.
+    struct RigFrame {
+        let worldPts: [[Double]]
+        let uvPts: [[Double]]
+        let kpIds: [Int]
+        let fx: Double, fy: Double, cx: Double, cy: Double
+        let tC2WVio: [Double]   // 16-element row-major 4x4 camera-to-VIO-world (OpenCV RDF camera)
+        let gCam: [Double]      // unit world-up in OpenCV RDF camera frame
+    }
+
+    static func invertRigid4x4(_ T: [Double]) -> [Double] {
+        // R^T and -R^T * t
+        let r00 = T[0], r01 = T[1], r02 = T[2], tx = T[3]
+        let r10 = T[4], r11 = T[5], r12 = T[6], ty = T[7]
+        let r20 = T[8], r21 = T[9], r22 = T[10], tz = T[11]
+        return [
+            r00, r10, r20, -(r00 * tx + r10 * ty + r20 * tz),
+            r01, r11, r21, -(r01 * tx + r11 * ty + r21 * tz),
+            r02, r12, r22, -(r02 * tx + r12 * ty + r22 * tz),
+            0,   0,   0,   1,
+        ]
+    }
+
+    static func mul4x4(_ A: [Double], _ B: [Double]) -> [Double] {
+        var C = [Double](repeating: 0, count: 16)
+        for r in 0..<4 {
+            let rb = r * 4
+            for c in 0..<4 {
+                C[rb + c] = A[rb] * B[c] + A[rb + 1] * B[4 + c] + A[rb + 2] * B[8 + c] + A[rb + 3] * B[12 + c]
+            }
+        }
+        return C
+    }
+
+    /// Generalized-camera 2-point gravity-constrained upright PnP across M ARKit-linked frames.
+    /// Zero extra neural calls: pools already-computed 2D-3D matches across a sliding 2-5 frame rig
+    /// and solves for the anchor (last frame) map pose T_c2w maximizing rigid multi-frame inliers.
+    static func solveMultiFrame(
+        frames: [RigFrame],
+        tries: Int = 700,
+        pxThresh: Double = 5.0
+    ) -> (pose: PoseResult, uniqueInliers: Int, supportingFrames: Int)? {
+        guard let anchor = frames.last, anchor.tC2WVio.count == 16 else { return nil }
+        let nonEmpty = frames.enumerated().filter { $0.element.worldPts.count >= 3 && $0.element.tC2WVio.count == 16 }
+        let totalPts = nonEmpty.reduce(0) { $0 + $1.element.worldPts.count }
+        guard totalPts >= 12, !nonEmpty.isEmpty else { return nil }
+
+        let tAncInv = invertRigid4x4(anchor.tC2WVio)
+        var tRels: [[Double]] = []
+        var tRelInvs: [[Double]] = []
+        tRels.reserveCapacity(frames.count)
+        tRelInvs.reserveCapacity(frames.count)
+        for f in frames {
+            let rel = mul4x4(tAncInv, f.tC2WVio)  // frame k camera -> anchor camera
+            tRels.append(rel)
+            tRelInvs.append(invertRigid4x4(rel))  // anchor camera -> frame k camera
+        }
+
+        let px2 = pxThresh * pxThresh
+        var bestCount = 0
+        var bestRw = [Double](repeating: 0, count: 9)
+        var bestTw = [Double](repeating: 0, count: 3)
+        var rng: UInt64 = 0x517cc1b727220a95
+        @inline(__always) func nextInt(_ bound: Int) -> Int {
+            rng ^= rng >> 12; rng ^= rng << 25; rng ^= rng >> 27
+            return Int((rng &* 2685821657736338717) % UInt64(bound))
+        }
+
+        // Generate upright 2-pt hypotheses from every frame with >=3 matches, map to anchor, score across ALL frames
+        for (k, fk) in nonEmpty {
+            let nk = fk.worldPts.count
+            let Rr = rectMatrix(fk.gCam)
+            let invFx = 1.0 / fk.fx, invFy = 1.0 / fk.fy
+            var rays = [[Double]]()
+            rays.reserveCapacity(nk)
+            for i in 0..<nk {
+                let rx = (fk.uvPts[i][0] - fk.cx) * invFx
+                let ry = (fk.uvPts[i][1] - fk.cy) * invFy
+                let x = Rr[0] * rx + Rr[1] * ry + Rr[2]
+                let y = Rr[3] * rx + Rr[4] * ry + Rr[5]
+                let z = Rr[6] * rx + Rr[7] * ry + Rr[8]
+                let n = max(sqrt(x * x + y * y + z * z), 1e-12)
+                rays.append([x / n, y / n, z / n])
+            }
+            let rk = tRels[k]
+            let r00 = rk[0], r01 = rk[1], r02 = rk[2], rtx = rk[3]
+            let r10 = rk[4], r11 = rk[5], r12 = rk[6], rty = rk[7]
+            let r20 = rk[8], r21 = rk[9], r22 = rk[10], rtz = rk[11]
+
+            let tk = max(80, (tries * nk) / max(1, totalPts))
+            for _ in 0..<tk {
+                let i1 = nextInt(nk)
+                let i2 = (i1 + 1 + nextInt(nk - 1)) % nk
+                let a1 = rays[i1][0], b1 = rays[i1][1], c1 = rays[i1][2]
+                let a2 = rays[i2][0], b2 = rays[i2][1], c2 = rays[i2][2]
+                let X1 = fk.worldPts[i1][0], Y1 = fk.worldPts[i1][1], Z1 = fk.worldPts[i1][2]
+                let X2 = fk.worldPts[i2][0], Y2 = fk.worldPts[i2][1], Z2 = fk.worldPts[i2][2]
+
+                let n0 = -det3(0, c1, -b1, c2, 0, -a2, 0, c2, -b2)
+                let n1 =  det3(c1, 0, -a1, c2, 0, -a2, 0, c2, -b2)
+                let n2 = -det3(c1, 0, -a1, 0, c1, -b1, 0, c2, -b2)
+                let n3 =  det3(c1, 0, -a1, 0, c1, -b1, c2, 0, -a2)
+
+                let uc0 = X1 * c1, uc1 = Y1 * c1, uc2 = X2 * c2, uc3 = Y2 * c2
+                let us0 = Y1 * c1, us1 = -X1 * c1, us2 = Y2 * c2, us3 = -X2 * c2
+                let u00 = -Z1 * a1, u01 = -Z1 * b1, u02 = -Z2 * a2, u03 = -Z2 * b2
+
+                let kc = n0 * uc0 + n1 * uc1 + n2 * uc2 + n3 * uc3
+                let ks = n0 * us0 + n1 * us1 + n2 * us2 + n3 * us3
+                let k0 = n0 * u00 + n1 * u01 + n2 * u02 + n3 * u03
+                let amp = hypot(kc, ks)
+                if amp < 1e-12 { continue }
+                let ratio = -k0 / amp
+                if abs(ratio) > 1.0 { continue }
+
+                let phi = atan2(ks, kc)
+                let dphi = acos(max(-1.0, min(1.0, ratio)))
+                let m00 = c1 * c1 + c2 * c2 + 1e-12
+                let m02 = -(c1 * a1 + c2 * a2)
+                let m12 = -(c1 * b1 + c2 * b2)
+                let m22 = a1 * a1 + b1 * b1 + a2 * a2 + b2 * b2 + 1e-12
+                let MtM = [m00, 0, m02, 0, m00, m12, m02, m12, m22]
+
+                for psi in [phi + dphi, phi - dphi] {
+                    let cs = cos(psi), sn = sin(psi)
+                    let q0 = -(uc0 * cs + us0 * sn + u00)
+                    let q1 = -(uc1 * cs + us1 * sn + u01)
+                    let q2 = -(uc2 * cs + us2 * sn + u02)
+                    let q3 = -(uc3 * cs + us3 * sn + u03)
+                    let Mtr = [c1 * q0 + c2 * q2, c1 * q1 + c2 * q3, -(a1 * q0 + b1 * q1 + a2 * q2 + b2 * q3)]
+                    guard let tr = solve3x3(MtM, Mtr) else { continue }
+
+                    // Frame k T_w2c:
+                    let kw0 = Rr[0] * cs - Rr[3] * sn, kw1 = Rr[0] * sn + Rr[3] * cs, kw2 = Rr[6]
+                    let kw3 = Rr[1] * cs - Rr[4] * sn, kw4 = Rr[1] * sn + Rr[4] * cs, kw5 = Rr[7]
+                    let kw6 = Rr[2] * cs - Rr[5] * sn, kw7 = Rr[2] * sn + Rr[5] * cs, kw8 = Rr[8]
+                    let kt0 = Rr[0] * tr[0] + Rr[3] * tr[1] + Rr[6] * tr[2]
+                    let kt1 = Rr[1] * tr[0] + Rr[4] * tr[1] + Rr[7] * tr[2]
+                    let kt2 = Rr[2] * tr[0] + Rr[5] * tr[1] + Rr[8] * tr[2]
+
+                    // Map to anchor T_w2c_anc = T_rel_k @ T_w2c_k
+                    let aw0 = r00 * kw0 + r01 * kw3 + r02 * kw6
+                    let aw1 = r00 * kw1 + r01 * kw4 + r02 * kw7
+                    let aw2 = r00 * kw2 + r01 * kw5 + r02 * kw8
+                    let aw3 = r10 * kw0 + r11 * kw3 + r12 * kw6
+                    let aw4 = r10 * kw1 + r11 * kw4 + r12 * kw7
+                    let aw5 = r10 * kw2 + r11 * kw5 + r12 * kw8
+                    let aw6 = r20 * kw0 + r21 * kw3 + r22 * kw6
+                    let aw7 = r20 * kw1 + r21 * kw4 + r22 * kw7
+                    let aw8 = r20 * kw2 + r21 * kw5 + r22 * kw8
+                    let at0 = r00 * kt0 + r01 * kt1 + r02 * kt2 + rtx
+                    let at1 = r10 * kt0 + r11 * kt1 + r12 * kt2 + rty
+                    let at2 = r20 * kt0 + r21 * kt1 + r22 * kt2 + rtz
+
+                    // Score across ALL M frames simultaneously!
+                    var totCnt = 0
+                    for (j, fj) in nonEmpty {
+                        let ri = tRelInvs[j]
+                        let jw0 = ri[0] * aw0 + ri[1] * aw3 + ri[2] * aw6
+                        let jw1 = ri[0] * aw1 + ri[1] * aw4 + ri[2] * aw7
+                        let jw2 = ri[0] * aw2 + ri[1] * aw5 + ri[2] * aw8
+                        let jw3 = ri[4] * aw0 + ri[5] * aw3 + ri[6] * aw6
+                        let jw4 = ri[4] * aw1 + ri[5] * aw4 + ri[6] * aw7
+                        let jw5 = ri[4] * aw2 + ri[5] * aw5 + ri[6] * aw8
+                        let jw6 = ri[8] * aw0 + ri[9] * aw3 + ri[10] * aw6
+                        let jw7 = ri[8] * aw1 + ri[9] * aw4 + ri[10] * aw7
+                        let jw8 = ri[8] * aw2 + ri[9] * aw5 + ri[10] * aw8
+                        let jt0 = ri[0] * at0 + ri[1] * at1 + ri[2] * at2 + ri[3]
+                        let jt1 = ri[4] * at0 + ri[5] * at1 + ri[6] * at2 + ri[7]
+                        let jt2 = ri[8] * at0 + ri[9] * at1 + ri[10] * at2 + ri[11]
+                        let jfx = fj.fx, jfy = fj.fy, jcx = fj.cx, jcy = fj.cy
+                        let wpts = fj.worldPts, upts = fj.uvPts
+                        for p in 0..<wpts.count {
+                            let X = wpts[p]
+                            let cz = jw6 * X[0] + jw7 * X[1] + jw8 * X[2] + jt2
+                            if cz <= 0.2 { continue }
+                            let cxp = jw0 * X[0] + jw1 * X[1] + jw2 * X[2] + jt0
+                            let cyp = jw3 * X[0] + jw4 * X[1] + jw5 * X[2] + jt1
+                            let du = (cxp / cz) * jfx + jcx - upts[p][0]
+                            let dv = (cyp / cz) * jfy + jcy - upts[p][1]
+                            if du * du + dv * dv < px2 { totCnt += 1 }
+                        }
+                    }
+                    if totCnt > bestCount {
+                        bestCount = totCnt
+                        bestRw = [aw0, aw1, aw2, aw3, aw4, aw5, aw6, aw7, aw8]
+                        bestTw = [at0, at1, at2]
+                    }
+                }
+            }
+        }
+
+        guard bestCount >= 12 else { return nil }
+
+        // Count unique keypoints per frame & how many frames support the rigid solution (>=4 unique inliers)
+        var uniqTotal = 0
+        var supportingFrames = 0
+        for (j, fj) in nonEmpty {
+            let ri = tRelInvs[j]
+            let jw0 = ri[0] * bestRw[0] + ri[1] * bestRw[3] + ri[2] * bestRw[6]
+            let jw1 = ri[0] * bestRw[1] + ri[1] * bestRw[4] + ri[2] * bestRw[7]
+            let jw2 = ri[0] * bestRw[2] + ri[1] * bestRw[5] + ri[2] * bestRw[8]
+            let jw3 = ri[4] * bestRw[0] + ri[5] * bestRw[3] + ri[6] * bestRw[6]
+            let jw4 = ri[4] * bestRw[1] + ri[5] * bestRw[4] + ri[6] * bestRw[7]
+            let jw5 = ri[4] * bestRw[2] + ri[5] * bestRw[5] + ri[6] * bestRw[8]
+            let jw6 = ri[8] * bestRw[0] + ri[9] * bestRw[3] + ri[10] * bestRw[6]
+            let jw7 = ri[8] * bestRw[1] + ri[9] * bestRw[4] + ri[10] * bestRw[7]
+            let jw8 = ri[8] * bestRw[2] + ri[9] * bestRw[5] + ri[10] * bestRw[8]
+            let jt0 = ri[0] * bestTw[0] + ri[1] * bestTw[1] + ri[2] * bestTw[2] + ri[3]
+            let jt1 = ri[4] * bestTw[0] + ri[5] * bestTw[1] + ri[6] * bestTw[2] + ri[7]
+            let jt2 = ri[8] * bestTw[0] + ri[9] * bestTw[1] + ri[10] * bestTw[2] + ri[11]
+            var uq = Set<Int>()
+            for p in 0..<fj.worldPts.count {
+                let X = fj.worldPts[p]
+                let cz = jw6 * X[0] + jw7 * X[1] + jw8 * X[2] + jt2
+                if cz <= 0.2 { continue }
+                let cxp = jw0 * X[0] + jw1 * X[1] + jw2 * X[2] + jt0
+                let cyp = jw3 * X[0] + jw4 * X[1] + jw5 * X[2] + jt1
+                let du = (cxp / cz) * fj.fx + fj.cx - fj.uvPts[p][0]
+                let dv = (cyp / cz) * fj.fy + fj.cy - fj.uvPts[p][1]
+                if du * du + dv * dv < px2 { uq.insert(fj.kpIds[p]) }
+            }
+            uniqTotal += uq.count
+            if uq.count >= 4 { supportingFrames += 1 }
+        }
+        guard uniqTotal >= 12 else { return nil }
+
+        let Rc2w = [
+            bestRw[0], bestRw[3], bestRw[6],
+            bestRw[1], bestRw[4], bestRw[7],
+            bestRw[2], bestRw[5], bestRw[8],
+        ]
+        let tc2w = [
+            -(Rc2w[0] * bestTw[0] + Rc2w[1] * bestTw[1] + Rc2w[2] * bestTw[2]),
+            -(Rc2w[3] * bestTw[0] + Rc2w[4] * bestTw[1] + Rc2w[5] * bestTw[2]),
+            -(Rc2w[6] * bestTw[0] + Rc2w[7] * bestTw[1] + Rc2w[8] * bestTw[2]),
+        ]
+        return (PoseResult(rC2W: Rc2w, tC2W: tc2w, inliers: []), uniqTotal, supportingFrames)
+    }
+}
+
+/// Sliding 5-frame ring buffer of cached 2D-3D LightGlue matches linked by ARKit VIO poses.
+/// Handles crossing S2 cell boundaries seamlessly by rebasing cached 3D points into the active LocalArea ENU frame.
+final class RigCache {
+    struct Entry {
+        let frame: UprightPnP.RigFrame
+        let origin: (lat: Double, lon: Double, alt: Double)
+        let timestamp: Double
+    }
+    let maxFrames: Int
+    let maxAgeSec: Double
+    private let lock = NSLock()
+    private(set) var entries: [Entry] = []
+
+    init(maxFrames: Int = 5, maxAgeSec: Double = 25.0) {
+        self.maxFrames = maxFrames
+        self.maxAgeSec = maxAgeSec
+    }
+
+    func reset() {
+        lock.lock(); defer { lock.unlock() }
+        entries.removeAll()
+    }
+
+    func push(frame: UprightPnP.RigFrame, origin: (lat: Double, lon: Double, alt: Double), timestamp: Double) {
+        lock.lock(); defer { lock.unlock() }
+        // Drop stale frames or ARKit session jumps (> 30 m displacement)
+        if timestamp > 0 {
+            entries.removeAll { $0.timestamp > 0 && (timestamp - $0.timestamp > maxAgeSec || $0.timestamp > timestamp + 1.0) }
+        }
+        if frame.tC2WVio.count == 16 {
+            let ax = frame.tC2WVio[3], ay = frame.tC2WVio[7], az = frame.tC2WVio[11]
+            entries.removeAll { e in
+                guard e.frame.tC2WVio.count == 16 else { return true }
+                let dx = e.frame.tC2WVio[3] - ax, dy = e.frame.tC2WVio[7] - ay, dz = e.frame.tC2WVio[11] - az
+                return (dx * dx + dy * dy + dz * dz) > 900.0
+            }
+        }
+        entries.append(Entry(frame: frame, origin: origin, timestamp: timestamp))
+        if entries.count > maxFrames { entries.removeFirst(entries.count - maxFrames) }
+    }
+
+    /// Rebase all cached entries into `area`'s ENU frame and solve generalized multi-frame upright PnP.
+    func solve(in area: LocalArea, tries: Int = 700, pxThresh: Double = 5.0) -> (pose: UprightPnP.PoseResult, uniqueInliers: Int, supportingFrames: Int, sure: Bool)? {
+        lock.lock()
+        let snapshot = entries
+        lock.unlock()
+        guard snapshot.count >= 2 else { return nil }
+        var rebased: [UprightPnP.RigFrame] = []
+        rebased.reserveCapacity(snapshot.count)
+        for e in snapshot {
+            let dE = (e.origin.lon - area.origin.lon) * area.kx
+            let dN = (e.origin.lat - area.origin.lat) * area.ky
+            let dU = e.origin.alt - area.origin.alt
+            let shifted: [[Double]]
+            if abs(dE) < 1e-6 && abs(dN) < 1e-6 && abs(dU) < 1e-6 {
+                shifted = e.frame.worldPts
+            } else {
+                shifted = e.frame.worldPts.map { [$0[0] + dE, $0[1] + dN, $0[2] + dU] }
+            }
+            rebased.append(UprightPnP.RigFrame(
+                worldPts: shifted, uvPts: e.frame.uvPts, kpIds: e.frame.kpIds,
+                fx: e.frame.fx, fy: e.frame.fy, cx: e.frame.cx, cy: e.frame.cy,
+                tC2WVio: e.frame.tC2WVio, gCam: e.frame.gCam
+            ))
+        }
+        guard let solved = UprightPnP.solveMultiFrame(frames: rebased, tries: tries, pxThresh: pxThresh) else { return nil }
+        let gate = rebased.count <= 3 ? 25 : 30
+        let isSure = solved.uniqueInliers >= gate && solved.supportingFrames >= 2
+        return (solved.pose, solved.uniqueInliers, solved.supportingFrames, isSure)
+    }
 }
 
 /// Unified local area combining loaded .cbin S2 cells in a single ENU metre frame.
@@ -427,9 +739,13 @@ final class LocalArea {
         let pointsCam: [[Float]]
     }
 
-    /// Full on-device localization: DINOv2 top-9 + 35 m spatial fallback + CoreML LightGlue (or mutual-NN fallback) + 2-pt Upright PnP.
-    /// When `pairMatcher` is provided (CoreML LightGlueALIKED), it receives normalized 2D keypoints ([-1, 1]) and L2-norm 128-d descriptors
-    /// for query and map view, and returns matched index pairs `[(queryIdx, mapIdx)]`.
+    /// Full on-device localization:
+    ///   1. DINOv2 global visual retrieval (top-9, widening to top-15 when GPS is unreliable >45 m & unlocked).
+    ///   2. Adaptive spatial fallback if single-frame < sureMin:
+    ///      - ARKit-propagated cone (22 m, +-50 deg) when recently locked (100% GPS-immune!)
+    ///      - GPS + Compass cone (25 m, +-60 deg) when GPS is clean (<=18 m) & compass valid
+    ///      - Wide DINOv2-ranked radius (35-65 m) when GPS is noisy (18-45 m), dropping unreliable compass
+    ///   3. Zero-extra-neural-compute 5-frame ARKit rigid-rig PnP fallback on cached matches when single-frame < sureMin.
     func locate(
         queryLook: [Float],        // 384-d L2-norm global descriptor
         queryUV: [[Double]],       // Q x 2 pixels
@@ -442,23 +758,33 @@ final class LocalArea {
         maxGpsDiffM: Double = 60.0,
         imageWidth: Double = 0,
         imageHeight: Double = 0,
+        gpsAccuracyM: Double = 10.0,
+        compassYawDeg: Double? = nil,
+        vioPred: (lat: Double, lon: Double, yawDeg: Double)? = nil,
+        vioPose: [Double]? = nil,
+        timestamp: Double = 0.0,
+        rigCache: RigCache? = nil,
         pairMatcher: (([[Float]], [Float], [[Float]], [Float]) -> [(Int, Int)])? = nil
     ) -> MatchResult? {
         guard nViews > 0, queryUV.count >= 12,
               queryLook.count == lookDim,
               queryDesc.count == queryUV.count * descDim,
               codebook.m == pqM, codebook.m * codebook.sub == descDim else { return nil }
-        // 1. Global DINOv2 cosine retrieval -> top 9 views
+
+        // 1. Global DINOv2 cosine retrieval -> top 9 (or top 15 when GPS is unreliable >45 m and unlocked)
         var scores = [(Int, Float)]()
+        var scoreByView = [Float](repeating: -1, count: nViews)
         scores.reserveCapacity(nViews)
         for v in 0..<nViews {
             var s: Float = 0
             let base = v * lookDim
             for k in 0..<lookDim { s += look[base + k] * queryLook[k] }
             scores.append((v, s))
+            scoreByView[v] = s
         }
         scores.sort { $0.1 > $1.1 }
-        let topVisual = Array(scores.prefix(9).map { $0.0 })
+        let visualK = (vioPred == nil && gpsAccuracyM > 45.0) ? 15 : 9
+        let topVisual = Array(scores.prefix(visualK).map { $0.0 })
 
         // Precompute LightGlue normalized query keypoints [-1, 1] once per frame
         let normW = imageWidth > 0 ? imageWidth : max(cx * 2.0, 1.0)
@@ -525,6 +851,10 @@ final class LocalArea {
             return (res, uniqQ.count)
         }
 
+        var allWPts: [[Double]] = []
+        var allUPts: [[Double]] = []
+        var allQIdxs: [Int] = []
+
         func tryViews(_ views: [Int], fastStopAt: Int = 3, fastEnough: Int = 30) -> (UprightPnP.PoseResult, Int)? {
             var wPts: [[Double]] = []
             var uPts: [[Double]] = []
@@ -535,46 +865,147 @@ final class LocalArea {
             var bestLocal: (UprightPnP.PoseResult, Int)? = nil
             for (idx, v) in views.enumerated() {
                 matchView(v, into: &wPts, &uPts, &qIdxs)
-                // Fast-path early exit when top-3 visual views already give >= 40 unique corners (saves ~60% ANE compute!)
+                // Fast-path early exit when top-3 visual views already give >= 30 unique corners (saves ~60% ANE compute!)
                 if pairMatcher != nil, idx + 1 == fastStopAt, idx + 1 < views.count, wPts.count >= fastEnough {
                     if let fast = solveFrom(wPts, uPts, qIdxs) {
                         bestLocal = fast
-                        if fast.1 >= fastEnough { return fast }
+                        if fast.1 >= fastEnough {
+                            allWPts.append(contentsOf: wPts); allUPts.append(contentsOf: uPts); allQIdxs.append(contentsOf: qIdxs)
+                            return fast
+                        }
                     }
                 }
             }
+            allWPts.append(contentsOf: wPts); allUPts.append(contentsOf: uPts); allQIdxs.append(contentsOf: qIdxs)
             if let full = solveFrom(wPts, uPts, qIdxs), full.1 > (bestLocal?.1 ?? 0) {
                 bestLocal = full
             }
             return bestLocal
         }
 
+        @inline(__always) func angleDiffDeg(_ a: Double, _ b: Double) -> Double {
+            var d = (a - b).truncatingRemainder(dividingBy: 360.0)
+            if d > 180.0 { d -= 360.0 }
+            if d < -180.0 { d += 360.0 }
+            return abs(d)
+        }
+
         var best = tryViews(topVisual)
-        // 2. Zero-overhead 35 m spatial-nearby cross-device fallback if visual retrieval < sureMin
+
+        // 2. Adaptive spatial fallback if single-frame visual retrieval < sureMin
         if (best?.1 ?? 0) < sureMin {
-            let qE = (gpsLon - origin.lon) * kx, qN = (gpsLat - origin.lat) * ky
             let topSet = Set(topVisual)
-            var near: [(Int, Double)] = []
-            for v in 0..<nViews where !topSet.contains(v) {
-                let d = hypot(camPos[v][0] - qE, camPos[v][1] - qN)
-                if d <= 35.0 { near.append((v, d)) }
+            var fallbackViews: [Int] = []
+
+            if let pred = vioPred {
+                // ARKit-propagated cone: 100% GPS-immune once locked!
+                let pE = (pred.lon - origin.lon) * kx, pN = (pred.lat - origin.lat) * ky
+                var cone: [(Int, Double)] = []
+                var wide: [(Int, Double)] = []
+                for v in 0..<nViews where !topSet.contains(v) {
+                    let d = hypot(camPos[v][0] - pE, camPos[v][1] - pN)
+                    if d <= 25.0 {
+                        wide.append((v, d))
+                        if d <= 22.0 {
+                            var cyaw = atan2(camRot[v][2], camRot[v][5]) * 180.0 / .pi
+                            if cyaw < 0 { cyaw += 360.0 }
+                            let dy = angleDiffDeg(cyaw, pred.yawDeg)
+                            if dy <= 50.0 { cone.append((v, d + 0.15 * dy)) }
+                        }
+                    }
+                }
+                if !cone.isEmpty {
+                    cone.sort { $0.1 < $1.1 }
+                    fallbackViews = Array(cone.prefix(12).map { $0.0 })
+                } else {
+                    wide.sort { $0.1 < $1.1 }
+                    fallbackViews = Array(wide.prefix(12).map { $0.0 })
+                }
+            } else if gpsAccuracyM <= 18.0 {
+                // Clean GPS: tighten with compass cone when heading is valid
+                let qE = (gpsLon - origin.lon) * kx, qN = (gpsLat - origin.lat) * ky
+                if let yaw = compassYawDeg {
+                    var cone: [(Int, Double)] = []
+                    var wide: [(Int, Double)] = []
+                    for v in 0..<nViews where !topSet.contains(v) {
+                        let d = hypot(camPos[v][0] - qE, camPos[v][1] - qN)
+                        if d <= 30.0 {
+                            wide.append((v, d))
+                            if d <= 25.0 {
+                                var cyaw = atan2(camRot[v][2], camRot[v][5]) * 180.0 / .pi
+                                if cyaw < 0 { cyaw += 360.0 }
+                                let dy = angleDiffDeg(cyaw, yaw)
+                                if dy <= 60.0 { cone.append((v, d + 0.15 * dy)) }
+                            }
+                        }
+                    }
+                    if !cone.isEmpty {
+                        cone.sort { $0.1 < $1.1 }
+                        fallbackViews = Array(cone.prefix(12).map { $0.0 })
+                    } else {
+                        wide.sort { $0.1 < $1.1 }
+                        fallbackViews = Array(wide.prefix(12).map { $0.0 })
+                    }
+                } else {
+                    var near: [(Int, Double)] = []
+                    for v in 0..<nViews where !topSet.contains(v) {
+                        let d = hypot(camPos[v][0] - qE, camPos[v][1] - qN)
+                        if d <= 35.0 { near.append((v, d)) }
+                    }
+                    near.sort { $0.1 < $1.1 }
+                    fallbackViews = Array(near.prefix(12).map { $0.0 })
+                }
+            } else if gpsAccuracyM <= 45.0 {
+                // Noisy urban-canyon GPS: drop compass cone, widen radius and rank by DINOv2 score + mild distance prior
+                let qE = (gpsLon - origin.lon) * kx, qN = (gpsLat - origin.lat) * ky
+                let rad = max(35.0, min(65.0, 1.4 * gpsAccuracyM))
+                var cand: [(Int, Double)] = []
+                for v in 0..<nViews where !topSet.contains(v) {
+                    let d = hypot(camPos[v][0] - qE, camPos[v][1] - qN)
+                    if d <= rad { cand.append((v, Double(scoreByView[v]) - 0.003 * d)) }
+                }
+                cand.sort { $0.1 > $1.1 }
+                fallbackViews = Array(cand.prefix(14).map { $0.0 })
             }
-            near.sort { $0.1 < $1.1 }
-            if !near.isEmpty, let alt = tryViews(Array(near.prefix(12).map { $0.0 }), fastStopAt: 4, fastEnough: 35) {
+            // Broken GPS (>45 m) & unlocked: already widened DINOv2 to top-15 in step 1 (zero noisy GPS reliance!)
+
+            if !fallbackViews.isEmpty, let alt = tryViews(fallbackViews, fastStopAt: 4, fastEnough: 35) {
                 if alt.1 > (best?.1 ?? 0) { best = alt }
             }
         }
 
-        guard let (res, uniqueInliers) = best else { return nil }
+        // 3. Zero-extra-neural-compute 5-frame ARKit rigid-rig PnP fallback (runs only if single-frame < sureMin)
+        var finalPose = best?.0
+        var finalInliers = best?.1 ?? 0
+        var finalSure = finalInliers >= sureMin
+
+        if let rigCache, let vioPose, vioPose.count == 16 {
+            let rigFrame = UprightPnP.RigFrame(
+                worldPts: allWPts, uvPts: allUPts, kpIds: allQIdxs,
+                fx: fx, fy: fy, cx: cx, cy: cy,
+                tC2WVio: vioPose, gCam: gCam
+            )
+            rigCache.push(frame: rigFrame, origin: origin, timestamp: timestamp)
+            if !finalSure, let rigRes = rigCache.solve(in: self, tries: 700, pxThresh: 5.0) {
+                if rigRes.sure || (!finalSure && rigRes.uniqueInliers > finalInliers) {
+                    finalPose = rigRes.pose
+                    finalInliers = rigRes.uniqueInliers
+                    finalSure = rigRes.sure
+                }
+            }
+        }
+
+        guard let res = finalPose else { return nil }
         let lat = origin.lat + res.tC2W[1] / ky
         let lon = origin.lon + res.tC2W[0] / kx
         let alt = origin.alt + res.tC2W[2]
-        // Anti-spoofing guard: reject any VPS fix far from the device's GPS position
+        // Anti-spoofing guard: allow wider tolerance only when device reports high GPS uncertainty (urban canyon)
+        let effMaxGps = max(maxGpsDiffM, min(120.0, gpsAccuracyM * 2.2))
         let gpsDistM = hypot((lon - gpsLon) * kx, (lat - gpsLat) * ky)
-        guard gpsDistM.isFinite, gpsDistM <= maxGpsDiffM else { return nil }
+        guard gpsDistM.isFinite, gpsDistM <= effMaxGps else { return nil }
         // Heading clockwise from North from cam2world forward axis (column 2: [rC2W[2], rC2W[5]])
         var yaw = atan2(res.rC2W[2], res.rC2W[5]) * 180.0 / .pi
         if yaw < 0 { yaw += 360.0 }
-        return MatchResult(lat: lat, lon: lon, alt: alt, yawDeg: yaw, inliers: uniqueInliers, sure: uniqueInliers >= sureMin, pointsCam: [])
+        return MatchResult(lat: lat, lon: lon, alt: alt, yawDeg: yaw, inliers: finalInliers, sure: finalSure, pointsCam: [])
     }
 }

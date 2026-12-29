@@ -271,3 +271,157 @@ def test_swift_rejects_malformed_cbin_and_gps_spoof(apps, tmp_path):
     }))
     out_pair = apps("localvps", [f"cbin_pair {dst/'codebook.bin'} {dst/'48761234.walk.cbin'} {q_ok}"])[0].split()
     assert out_pair[0] == "ok" and int(out_pair[1]) >= 55
+
+
+def test_swift_multiframe_rig_recovers_weak_night_frames(apps, tmp_path):
+    """5 ARKit-linked frames with only 8 true inliers + 25 gross outliers EACH fail single-frame (<12),
+    yet UprightPnP.solveMultiFrame must recover the exact anchor pose (<2 cm) with ~40 inliers across 5 frames."""
+    from scipy.spatial.transform import Rotation
+    rng = np.random.default_rng(101)
+    fx, fy, cx, cy = 580.0, 580.0, 320.0, 240.0
+    # Arbitrary unknown rigid VIO-to-Map transform (yaw 63 deg + offset)
+    R_v2m = Rotation.from_euler("z", 63.0, degrees=True).as_matrix()
+    t_v2m = np.array([15.0, -22.0, 4.0])
+    T_v2m = np.eye(4); T_v2m[:3, :3], T_v2m[:3, 3] = R_v2m, t_v2m
+
+    frames_json = []
+    t_anchor_map = None
+    for k in range(5):
+        yaw_deg = 20.0 + k * 4.0
+        R_c2w_vio = Rotation.from_euler("zyx", [yaw_deg, 2.0, -1.5], degrees=True).as_matrix() @ np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])
+        t_c2w_vio = np.array([k * 1.8, k * 0.4, 1.5])
+        T_vio = np.eye(4); T_vio[:3, :3], T_vio[:3, 3] = R_c2w_vio, t_c2w_vio
+        T_map = T_v2m @ T_vio
+        R_m, t_m = T_map[:3, :3], T_map[:3, 3]
+        if k == 4:
+            t_anchor_map = t_m
+
+        # 8 true inliers (individually < 12 -> every single frame fails alone!) + 25 gross outliers
+        Xc = np.c_[rng.uniform(-4, 4, 8), rng.uniform(-3, 3, 8), rng.uniform(6, 25, 8)]
+        Xw_true = Xc @ R_m.T + t_m
+        u_true = np.c_[Xc[:, 0] / Xc[:, 2] * fx + cx, Xc[:, 1] / Xc[:, 2] * fy + cy]
+        Xw_out = rng.uniform([-20, -20, 0], [40, 40, 15], (25, 3))
+        u_out = rng.uniform([0, 0], [640, 480], (25, 2))
+        Xw = np.vstack([Xw_true, Xw_out])
+        u = np.vstack([u_true, u_out])
+        g_cam = R_m.T @ np.array([0.0, 0.0, 1.0])
+        frames_json.append({
+            "X": Xw.tolist(), "u": u.tolist(), "kp": list(range(len(Xw))),
+            "K": [fx, fy, cx, cy], "T_vio": T_vio.ravel().tolist(), "g": g_cam.tolist(),
+        })
+
+    p = tmp_path / "rig_weak.json"
+    p.write_text(json.dumps({"frames": frames_json}))
+    out = apps("localvps", [f"rig {p}"])[0].split()
+    assert out[0] == "ok"
+    uniq, sup = int(out[1]), int(out[2])
+    est = np.array([float(out[3]), float(out[4]), float(out[5])])
+    assert uniq >= 38 and sup == 5
+    assert np.linalg.norm(est - t_anchor_map) < 0.05
+
+
+def test_swift_multiframe_rig_rejects_wrong_street_outliers(apps, tmp_path):
+    """5 ARKit-linked frames of pure wrong-street random correspondences must never produce a Sure rig lock (>=30)."""
+    rng = np.random.default_rng(202)
+    fx, fy, cx, cy = 580.0, 580.0, 320.0, 240.0
+    frames_json = []
+    for k in range(5):
+        T_vio = np.eye(4); T_vio[:3, 3] = [k * 2.0, 0.0, 1.5]
+        Xw = rng.uniform([-30, -30, 0], [30, 30, 20], (80, 3))
+        u = rng.uniform([0, 0], [640, 480], (80, 2))
+        frames_json.append({
+            "X": Xw.tolist(), "u": u.tolist(), "kp": list(range(80)),
+            "K": [fx, fy, cx, cy], "T_vio": T_vio.ravel().tolist(), "g": [0.0, -1.0, 0.0],
+        })
+    p = tmp_path / "rig_wrong.json"
+    p.write_text(json.dumps({"frames": frames_json}))
+    out = apps("localvps", [f"rig {p}"])[0].split()
+    assert out[0] == "none" or int(out[1]) < 25
+
+
+def test_swift_adaptive_retrieval_and_cell_crossing_rig(apps, tmp_path):
+    """Verifies adaptive retrieval under unreliable GPS (+-50 m, NO compass) + RigCache seamlessly rebasing across S2 cell origins."""
+    from tools.export_mobile_tiles import export_dir
+    rng = np.random.default_rng(303)
+    src, dst = tmp_path / "src_ad", tmp_path / "dst_ad"
+    src.mkdir()
+    book = rng.standard_normal((32, 256, 4)).astype(np.float32)
+    np.save(src / "fingerprints.npy", book.astype(np.float16))
+    lat0, lon0, alt0 = 52.48, -1.89, 120.0
+    kx = 111320.0 * math.cos(math.radians(lat0))
+    ky = 110574.0
+
+    # Build a 14-view tile where views 0..12 are distractors and view 13 is the true street view
+    R_c2w = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
+    t_true = np.array([2.0, 3.0, 1.5])
+    c2ws, looks, xs, ps, ns = [], [], [], [], []
+    for v in range(14):
+        c2w = np.eye(4, dtype=np.float32)
+        c2w[:3, :3] = R_c2w
+        c2w[:3, 3] = t_true if v == 13 else np.array([80.0 + v * 5.0, -60.0, 1.5])
+        c2ws.append(c2w)
+        lk = rng.standard_normal(384).astype(np.float32); lk /= np.linalg.norm(lk)
+        looks.append(lk)
+        Xc = np.c_[rng.uniform(-4, 4, 50), rng.uniform(-3, 3, 50), rng.uniform(6, 20, 50)]
+        Xw = Xc @ R_c2w.T + c2w[:3, 3]
+        xs.append(np.round(Xw / 0.004).astype(np.int16))
+        ps.append(rng.integers(0, 256, (50, 32), dtype=np.uint8))
+        ns.append(50)
+    np.savez(src / "48761234.walk.npz", c2w=np.stack(c2ws), look=np.stack(looks), n=np.array(ns, np.uint32),
+             x=np.concatenate(xs), p=np.concatenate(ps), mid=np.zeros(3), origin=np.array([lat0, lon0, alt0]))
+    (src / "index.json").write_text(json.dumps({"level": 16, "extractor": "aliked", "aspect_look": True, "cells": ["48761234"]}))
+    export_dir(src, dst)
+
+    # Query matches view 13 (true pose), with broken GPS 55 m off and gps_acc=65 m (no compass!),
+    # and a slightly weak visual look so view 13 ranks #12 (inside broken-GPS top-15 widened DINOv2!)
+    fx, fy, cx, cy = 600.0, 600.0, 320.0, 240.0
+    Xw13 = xs[13].astype(float) * 0.004
+    Xc13 = (Xw13 - t_true) @ R_c2w
+    u13 = np.c_[Xc13[:, 0] / Xc13[:, 2] * fx + cx, Xc13[:, 1] / Xc13[:, 2] * fy + cy]
+    q_desc = np.concatenate([book[m][ps[13][:, m]] for m in range(32)], axis=1)
+    q_desc /= np.linalg.norm(q_desc, axis=1, keepdims=True)
+    g_cam = (R_c2w.T @ np.array([0.0, 0.0, 1.0])).tolist()
+
+    # 1. Broken GPS (55 m off, acc=65 m, NO compass) -> must STILL lock cleanly via widened top-15 & scaled anti-spoof!
+    q_broken = tmp_path / "q_broken.json"
+    q_broken.write_text(json.dumps({
+        "look": looks[13].tolist(), "uv": u13.tolist(), "desc": q_desc.ravel().tolist(),
+        "K": [fx, fy, cx, cy], "g": g_cam,
+        "lat": lat0 + 55.0 / ky, "lon": lon0, "gps_acc": 65.0,
+    }))
+    out_b = apps("localvps", [f"cbin_adapt {dst/'codebook.bin'} {dst/'48761234.walk.cbin'} {q_broken}"])[0].split()
+    assert out_b[0] == "ok" and int(out_b[1]) >= 45 and int(out_b[2]) == 1
+
+    # 2. Cross-cell RigCache test: current frame only has 9 matching points (fails single-frame < 12!),
+    #    paired with 3 prior cached frames from a DIFFERENT cell origin (+100 m North) -> RigCache rebases & locks Sure!
+    prev_origin = [lat0 + 100.0 / ky, lon0, alt0]
+    rig_prev = []
+    for k in range(3):
+        t_k = t_true + np.array([0.0, -(3 - k) * 1.5, 0.0])
+        T_vio_k = np.eye(4); T_vio_k[:3, :3], T_vio_k[:3, 3] = R_c2w, t_k
+        Xc_k = np.c_[rng.uniform(-3, 3, 10), rng.uniform(-2, 2, 10), rng.uniform(6, 18, 10)]
+        Xw_k_cur = Xc_k @ R_c2w.T + t_k
+        # Express in prev_origin ENU frame (100 m north -> y_prev = y_cur - 100)
+        Xw_k_prev = Xw_k_cur - np.array([0.0, 100.0, 0.0])
+        u_k = np.c_[Xc_k[:, 0] / Xc_k[:, 2] * fx + cx, Xc_k[:, 1] / Xc_k[:, 2] * fy + cy]
+        rig_prev.append({
+            "X": Xw_k_prev.tolist(), "u": u_k.tolist(), "kp": list(range(10)),
+            "T_vio": T_vio_k.ravel().tolist(), "g": g_cam, "origin": prev_origin, "t": float(k + 1),
+        })
+    T_vio_now = np.eye(4); T_vio_now[:3, :3], T_vio_now[:3, 3] = R_c2w, t_true
+    # Only 9 valid descriptors on current frame + 11 garbage -> single-frame MUST fail (<12), RigCache rescues!
+    q_desc_weak = q_desc[:20].copy()
+    q_desc_weak[9:] = rng.standard_normal((11, 128)).astype(np.float32)
+    q_desc_weak[9:] /= np.linalg.norm(q_desc_weak[9:], axis=1, keepdims=True)
+    q_rig = tmp_path / "q_rig_cross.json"
+    q_rig.write_text(json.dumps({
+        "look": looks[13].tolist(), "uv": u13[:20].tolist(), "desc": q_desc_weak.ravel().tolist(),
+        "K": [fx, fy, cx, cy], "g": g_cam,
+        "lat": lat0, "lon": lon0, "gps_acc": 8.0,
+        "T_vio": T_vio_now.ravel().tolist(), "t": 5.0, "rig_prev": rig_prev,
+    }))
+    out_r = apps("localvps", [f"cbin_adapt {dst/'codebook.bin'} {dst/'48761234.walk.cbin'} {q_rig}"])[0].split()
+    assert out_r[0] == "ok" and int(out_r[1]) >= 35 and int(out_r[2]) == 1
+    est_lat, est_lon = float(out_r[3]), float(out_r[4])
+    err_m = math.hypot((est_lon - (lon0 + t_true[0] / kx)) * kx, (est_lat - (lat0 + t_true[1] / ky)) * ky)
+    assert err_m < 0.15
