@@ -11,6 +11,8 @@ on:
       - 'community_tiles/**'
       - '.github/takedowns.txt'
       - 'tools/render_live_readme_assets.py'
+      - 'tools/render_mapped_so_far.py'
+      - 'docs/mapped_so_far/**'
 
 permissions:
   contents: read
@@ -74,8 +76,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install --no-cache-dir numpy==2.2.6 pillow==11.1.0
-      - name: Install rclone
-        run: sudo apt-get update && sudo apt-get install -y rclone
+      - name: Install rclone and the README GIF font
+        run: sudo apt-get update && sudo apt-get install -y rclone fonts-lato
       - name: Merge & sync verified community tiles + index.json + live README assets to Cloudflare R2
         env:
           RCLONE_CONFIG_R2_TYPE: s3
@@ -117,4 +119,12 @@ jobs:
             while IFS= read -r f; do
               [ -n "$f" ] && rclone deletefile "r2:cornerstone-tiles/$f" --s3-no-check-bucket || true
             done < /tmp/r2_stage/.takedowns_applied
+          fi
+          # The GIF at the top of the README. A failure here only leaves the last good one up; the tiles are already synced
+          if ! { timeout 180 python tools/render_mapped_so_far.py /tmp/r2_stage/index.json /tmp/r2_stage/mapped_so_far.gif \
+            && rclone copyto /tmp/r2_stage/mapped_so_far.gif r2:cornerstone-tiles/mapped_so_far.gif \
+              --s3-no-check-bucket \
+              --header-upload "Cache-Control: public, max-age=300" \
+              --header-upload "Content-Type: image/gif"; }; then
+            echo "::warning::mapped_so_far.gif was not updated"
           fi
