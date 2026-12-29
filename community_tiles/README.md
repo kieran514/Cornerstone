@@ -35,3 +35,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.pmx_15ef291390.cbin` | Peter Bremer (Panoramax) | 02 July 2024 | [Panoramax `15ef2913-9051-`](https://api.panoramax.xyz/#focus=pic&pic=33d8728d-8041-49a4-bca7-6cada477f74d) |
 | `*.kv_3556669.cbin` | leoaye (Kartaview) | 30 December 2018 | [Kartaview `3556669`](https://kartaview.org/details/3556669/0) |
 | `*.mly_m4sq4tte98.cbin` | adam2 | 11 September 2017 | [Mapillary `M4sQ4tTe98tfcJ5DvSitSQ`](https://www.mapillary.com/app/?pKey=281473807036674) |
+| `*.mly_xul5csythz.cbin` | Maganga | 29 March 2024 | [Mapillary `xUl5CSythzcfmYHIMEDB4e`](https://www.mapillary.com/app/?pKey=430287009389137) |
