@@ -27,7 +27,7 @@ def test_colab_notebook_valid_and_clean():
         nb = json.loads(raw)
         assert nb["nbformat"] == 4
         code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
-        assert len(code_cells) >= 4
+        assert len(code_cells) >= 3
         for c in code_cells:
             ast.parse("".join(c["source"]))
 

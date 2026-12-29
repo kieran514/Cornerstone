@@ -267,13 +267,15 @@ pairs = [(i, i + s * d) for i in range(len(ids)) for d in OFFSETS for s in (-1, 
 for step, (reach, window, levels, loss) in enumerate(((40, 31, 3, 1.0), (8, 21, 1, 0.5), (4, WINDOW, 0, 0.5), (4, WINDOW, 0, 0.5))[:ROUNDS]):
     t = time.time()
     found = search_all(reach, window, levels)
-    off = np.concatenate([np.linalg.norm(b - g, axis=1) for _, b, g in found.values()])
+    off = np.concatenate([np.linalg.norm(b - g, axis=1) for _, b, g in found.values()]) if found else np.array([], dtype=np.float32)
     t1 = time.time()
     print(f"round {step + 1}: searched in {t1 - t:.1f} s", flush=True)
     e = adjust(found, loss)
     if scales:
         print(f"depth rescaled by {np.median([r for _, r in scales]):.4f} (photos {min(r for _, r in scales):.3f} to {max(r for _, r in scales):.3f})"); scales.clear()
-    print(f"round {step + 1}: {len(off)} matches, prediction off by median {np.median(off):.2f} px | {len(e)} points, error after BA median {np.median(e):.2f} px, focal {K[0, 0]:.1f} {K[1, 1]:.1f}, distortion {radial:.4f} | search {t1 - t:.1f} s, BA {time.time() - t1:.1f} s", flush=True)
+    med_off = float(np.median(off)) if len(off) else 0.0
+    med_e = float(np.median(e)) if len(e) else 0.0
+    print(f"round {step + 1}: {len(off)} matches, prediction off by median {med_off:.2f} px | {len(e)} points, error after BA median {med_e:.2f} px, focal {K[0, 0]:.1f} {K[1, 1]:.1f}, distortion {radial:.4f} | search {t1 - t:.1f} s, BA {time.time() - t1:.1f} s", flush=True)
     if HEAL:
         heal()
 

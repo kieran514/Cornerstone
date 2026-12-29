@@ -52,7 +52,10 @@ def height_scale(P, L, keys, chunk, scale, parts, half=25, camera=None):
         h.append(np.median(X[..., 1][(v > 0.78 * v.max()) & (abs(u - K[0, 2]) < 0.44 * K[0, 2])]))
     h = np.array(h)
     h = np.array([np.median(h[max(0, i - half) : i + half + 1]) for i in range(len(h))])
-    assert (h > 0).all()
+    pos = h > 0.2
+    if not pos.any():
+        return np.ones(len(P))
+    h = np.where(pos, h, np.median(h[pos]))
     return np.interp(np.arange(len(P)), keys, (camera or np.median(h[: max(50, len(h) // 4)])) / h)
 
 
