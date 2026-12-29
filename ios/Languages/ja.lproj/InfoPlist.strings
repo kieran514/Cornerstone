@@ -1,0 +1,3 @@
+/* Made by tools/strings.py from ios/strings.json. Do not edit. */
+NSCameraUsageDescription = "地図のある通りで、カメラが位置を見つけます。写真が端末の外に出ることはありません。";
+NSLocationWhenInUseUsageDescription = "位置情報は、歩いたマスをともし、地図の正しい部分を選ぶために使います。";

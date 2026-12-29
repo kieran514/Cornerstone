@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cornerstone — Photo-Free Community Visual Positioning Explorer</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+  :root {
+    --bg: #0c0f13;
+    --surface: #141920;
+    --surface-2: #1b222c;
+    --border: rgba(255,255,255,0.08);
+    --border-strong: rgba(255,255,255,0.16);
+    --text: #f3f4f6;
+    --muted: #94a3b8;
+    --terracotta: #e06236;
+    --terracotta-soft: rgba(224,98,54,0.16);
+    --gold: #f4c35a;
+    --gold-soft: rgba(244,195,90,0.16);
+    --emerald: #34d399;
+    --sky: #38bdf8;
+    --radius: 16px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+
+  /* Header */
+  header {
+    position: sticky; top: 0; z-index: 1000;
+    backdrop-filter: blur(14px); background: rgba(12,15,19,0.84);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav {
+    max-width: 1280px; margin: 0 auto; padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--terracotta), #b8421b);
+    display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff;
+    box-shadow: 0 4px 16px rgba(224,98,54,0.35);
+  }
+  .brand h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand span { font-size: 12px; color: var(--muted); display: block; margin-top: -2px; }
+  .nav-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 15px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text);
+    cursor: pointer; transition: transform .12s ease, border-color .15s ease, background .15s ease;
+  }
+  .btn:hover { border-color: rgba(255,255,255,0.3); transform: translateY(-1px); }
+  .btn-primary {
+    background: var(--terracotta); border-color: var(--terracotta); color: #fff;
+    box-shadow: 0 4px 16px rgba(224,98,54,0.28);
+  }
+  .btn-primary:hover { background: #ec6d41; border-color: #ec6d41; }
+
+  /* Layout */
+  main { max-width: 1280px; margin: 0 auto; padding: 28px 24px 64px; display: flex; flex-direction: column; gap: 36px; }
+
+  /* Hero */
+  .hero { display: grid; grid-template-columns: 1.35fr 1fr; gap: 24px; align-items: end; }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
+    color: var(--gold); background: var(--gold-soft); border: 1px solid rgba(244,195,90,0.28);
+    padding: 5px 11px; border-radius: 999px; margin-bottom: 14px;
+  }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+  .hero h2 { font-size: clamp(28px, 4vw, 42px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 12px; }
+  .hero p { color: var(--muted); font-size: 15px; max-width: 620px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .stat {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+  }
+  .stat .val { font-size: 24px; font-weight: 800; font-family: var(--mono); letter-spacing: -0.02em; }
+  .stat .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Cards & Sections */
+  .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  .section-head h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .section-head p { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  /* Map Explorer */
+  .map-grid { display: grid; grid-template-columns: 1fr 330px; min-height: 490px; }
+  @media (max-width: 960px) { .map-grid { grid-template-columns: 1fr; } }
+  .map-wrap { position: relative; min-height: 460px; background: #0c0f13; }
+  #coverage-map, .leaflet-container { width: 100%; height: 100%; min-height: 460px; background: #0c0f13; }
+  .map-grey .leaflet-tile-pane { filter: grayscale(100%) brightness(0.48) contrast(1.15); }
+  .map-controls {
+    position: absolute; top: 14px; right: 14px; z-index: 500;
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .pill-btn {
+    padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(14,17,20,0.88); color: var(--text); border: 1px solid var(--border-strong);
+    cursor: pointer; backdrop-filter: blur(8px);
+  }
+  .pill-btn.active { background: var(--terracotta); border-color: var(--terracotta); color: #fff; }
+  .map-sidebar {
+    padding: 18px; border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 14px;
+    background: var(--surface);
+  }
+  @media (max-width: 960px) { .map-sidebar { border-left: none; border-top: 1px solid var(--border); } }
+  .legend { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .legend-row { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--muted); }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+  .inspector-box {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kv { background: rgba(0,0,0,0.22); border-radius: 8px; padding: 8px 10px; }
+  .kv .k { font-size: 11px; color: var(--muted); }
+  .kv .v { font-size: 14px; font-weight: 700; font-family: var(--mono); }
+  .note-box {
+    font-size: 12px; color: var(--muted); background: rgba(244,195,90,0.07);
+    border: 1px solid rgba(244,195,90,0.2); border-radius: 10px; padding: 10px 12px;
+  }
+
+  /* 3D Point Cloud */
+  .cloud-grid { display: grid; grid-template-columns: 1fr 340px; }
+  @media (max-width: 960px) { .cloud-grid { grid-template-columns: 1fr; } }
+  .cloud-stage { position: relative; height: 430px; background: radial-gradient(circle at 50% 45%, #18202a 0%, #0b0e12 75%); cursor: grab; }
+  .cloud-stage:active { cursor: grabbing; }
+  #cloud-canvas { width: 100%; height: 100%; display: block; }
+  .cloud-hud {
+    position: absolute; left: 14px; bottom: 14px; display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .cloud-hint {
+    position: absolute; top: 14px; left: 14px; font-size: 11.5px; font-family: var(--mono);
+    color: var(--muted); background: rgba(12,15,19,0.75); padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .spec-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+  .spec-row {
+    display: flex; justify-content: space-between; align-items: center; font-size: 12.5px;
+    padding: 8px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border);
+  }
+  .spec-row code { font-family: var(--mono); font-size: 12px; color: var(--gold); }
+
+  /* Localization Proof */
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.18); }
+  .tab {
+    padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+  }
+  .tab.active { background: var(--terracotta-soft); border-color: var(--terracotta); color: #fff; }
+  .proof-body { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .proof-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .proof-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .proof-stage {
+    position: relative; width: 100%; border-radius: 12px; overflow: hidden;
+    background: #080a0d; border: 1px solid var(--border);
+  }
+  .proof-imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
+  @media (max-width: 720px) { .proof-imgs { grid-template-columns: 1fr; } }
+  .proof-pane { position: relative; border-radius: 8px; overflow: hidden; background: #000; }
+  .proof-pane img { width: 100%; display: block; object-fit: cover; }
+  .pane-tag {
+    position: absolute; top: 8px; left: 8px; font-size: 11px; font-weight: 700;
+    background: rgba(12,15,19,0.82); color: #fff; padding: 4px 9px; border-radius: 6px;
+    border: 1px solid var(--border-strong);
+  }
+  #proof-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .proof-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 720px) { .proof-metrics { grid-template-columns: 1fr; } }
+  .metric-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .metric-card .m-lbl { font-size: 11.5px; color: var(--muted); }
+  .metric-card .m-val { font-size: 15px; font-weight: 700; margin-top: 3px; }
+
+  /* Pioneers & Contribute */
+  .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .bottom-grid { grid-template-columns: 1fr; } }
+  .pioneer-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .pioneer-table th { text-align: left; font-size: 11.5px; color: var(--muted); font-weight: 600; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .pioneer-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .pioneer-table tr:last-child td { border-bottom: none; }
+  .rank-pill {
+    display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px;
+    font-size: 12px; font-weight: 800; font-family: var(--mono);
+    background: var(--gold-soft); color: var(--gold);
+  }
+  .steps-list { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .step-item { display: flex; gap: 12px; align-items: flex-start; }
+  .step-num {
+    width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+    background: var(--terracotta-soft); color: var(--terracotta); border: 1px solid rgba(224,98,54,0.35);
+    display: grid; place-items: center; font-weight: 800; font-size: 13px; font-family: var(--mono);
+  }
+  .step-item h4 { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+  .step-item p { font-size: 13px; color: var(--muted); }
+
+  footer {
+    max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px;
+    border-top: 1px solid var(--border); color: var(--muted); font-size: 12.5px;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="nav">
+    <div class="brand">
+      <div class="brand-mark">C</div>
+      <div>
+        <h1>Cornerstone Explorer</h1>
+        <span>Photo-free 3D street positioning · 100% on-device iOS</span>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a class="btn" href="#coverage">Coverage Map</a>
+      <a class="btn" href="#cloud">3D Corner Cloud</a>
+      <a class="btn" href="#proof">Real Matches</a>
+      <a class="btn" href="./ios-preview.html" style="border-color:var(--gold); color:var(--gold);">Interactive iOS App</a>
+      <a class="btn btn-primary" id="colab-link" href="https://colab.research.google.com/github/kieran514/Cornerstone/blob/main/notebooks/Cornerstone_Map_Colab.ipynb" target="_blank" rel="noopener">Map Your Street (Free Colab)</a>
+      <a class="btn" id="repo-link" href="https://github.com/kieran514/Cornerstone" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div>
+      <div class="eyebrow"><span class="dot-live"></span> Live Static S2 CDN · Zero Simulated Data</div>
+      <h2>Every mapped street turns from grey to colour — with zero photos stored.</h2>
+      <p>
+        Cornerstone maps streets into tiny, privacy-masked binary <code>.cbin</code> S2 cells (~150 KB each) holding only quantized 3D architectural corners and compact fingerprints. Your iPhone downloads cells once and locks position &amp; heading 100% on-device.
+      </p>
+    </div>
+    <div class="stats-grid">
+      <div class="stat"><div class="val" id="stat-cells">—</div><div class="lbl">Live S2 Level-16 Cells</div></div>
+      <div class="stat"><div class="val" id="stat-km">—</div><div class="lbl">Est. Mapped Street km</div></div>
+      <div class="stat"><div class="val" id="stat-mb">—</div><div class="lbl">Total Static CDN Size</div></div>
+      <div class="stat"><div class="val" style="color:var(--emerald)">0</div><div class="lbl">Photos Stored on CDN</div></div>
+    </div>
+  </section>
+
+  <!-- 1. LIVE COVERAGE MAP -->
+  <section id="coverage">
+    <div class="section-head">
+      <div>
+        <h3>1. Live Grey-to-Colour Coverage Map</h3>
+        <p>Click any mapped S2 level-16 cell to inspect real views, 3D corner counts, tile size, and verified Pioneer attribution.</p>
+      </div>
+      <div style="font-size:12px; color:var(--muted); font-family:var(--mono)" id="cdn-sync-status">Loaded public snapshot</div>
+    </div>
+    <div class="card map-grid">
+      <div class="map-wrap map-grey" id="map-wrap">
+        <div id="coverage-map"></div>
+        <div class="map-controls">
+          <button class="pill-btn active" id="btn-grey">Grey-to-Colour</button>
+          <button class="pill-btn" id="btn-color">Standard OSM</button>
+          <button class="pill-btn" id="btn-fit">Fit All Cells</button>
+        </div>
+      </div>
+      <div class="map-sidebar">
+        <div class="legend">
+          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted)">Legend</div>
+          <div class="legend-row"><span class="swatch" style="background:var(--terracotta)"></span> Core mapped S2 cell (<code>@kieran514</code>)</div>
+          <div class="legend-row"><span class="swatch" style="background:var(--gold)"></span> Community Mapillary cell (<code>CC BY-SA 4.0</code>)</div>
+          <div class="legend-row"><span class="swatch" style="background:#374151"></span> Unmapped street (open for Pioneers)</div>
+        </div>
+        <div class="inspector-box" id="cell-inspector">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em">Selected S2 Cell</span>
+            <code style="font-size:12.5px; color:var(--gold)" id="insp-token">—</code>
+          </div>
+          <div class="kv-grid">
+            <div class="kv"><div class="k">Keyframes</div><div class="v" id="insp-views">—</div></div>
+            <div class="kv"><div class="k">3D Corners</div><div class="v" id="insp-pts">—</div></div>
+            <div class="kv"><div class="k">Tile Size</div><div class="v" id="insp-kb">—</div></div>
+            <div class="kv"><div class="k">Pioneer</div><div class="v" style="font-size:12.5px" id="insp-pioneer">—</div></div>
+          </div>
+          <div style="font-size:11.5px; color:var(--muted); word-break:break-all; font-family:var(--mono)" id="insp-files"></div>
+          <a class="btn btn-primary" id="insp-cloud-btn" href="#cloud" style="justify-content:center; display:none;">Inspect Real 3D Corner Cloud →</a>
+        </div>
+        <div class="note-box">
+          <strong>Privacy masking:</strong> Gaps along streets are intentional fixed off-center residential privacy boxes (<code>--privacy-zones</code>) so private endpoints cannot be inferred from tile edges.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. REAL 3D PHOTO-FREE CORNER CLOUD -->
+  <section id="cloud">
+    <div class="section-head">
+      <div>
+        <h3>2. Inside a Photo-Free <code>.cbin</code> Tile (Real 3D Corner Cloud)</h3>
+        <p>Decoded directly from live public tile <code id="cloud-tile-name">4870a4abd.mly_r42.cbin</code>. <strong>No photo RGB colours exist in the file</strong> — dots are tinted purely by 3D height above the street.</p>
+      </div>
+    </div>
+    <div class="card cloud-grid">
+      <div class="cloud-stage" id="cloud-stage">
+        <canvas id="cloud-canvas"></canvas>
+        <div class="cloud-hint">Drag to orbit 360° · Scroll to zoom</div>
+        <div id="cloud-legend" style="position:absolute; top:14px; right:14px; background:rgba(12,15,19,0.84); border:1px solid var(--border-strong); border-radius:10px; padding:9px 12px; font-size:11.5px; display:flex; flex-direction:column; gap:5px; backdrop-filter:blur(8px);">
+          <div style="font-weight:700; color:var(--text); font-size:11px; text-transform:uppercase; letter-spacing:.05em;" id="cloud-legend-title">3D Height Colour Key</div>
+          <div id="cloud-legend-pts" style="display:flex; flex-direction:column; gap:4px;">
+            <div style="display:flex; align-items:center; gap:7px; color:var(--muted);"><span style="width:9px; height:9px; border-radius:50%; background:#f4c35a;"></span> Building walls &amp; rooflines (&gt; 2.5 m)</div>
+            <div style="display:flex; align-items:center; gap:7px; color:var(--muted);"><span style="width:9px; height:9px; border-radius:50%; background:#e06236;"></span> Road, kerbs &amp; lower facades (&le; 2.5 m)</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:7px; color:var(--muted); border-top:1px solid var(--border); padding-top:4px; margin-top:2px;"><span style="width:9px; height:9px; border-radius:50%; background:#34d399;"></span> Mapped camera path (22 poses)</div>
+          <div style="display:flex; align-items:center; gap:7px; color:var(--muted);"><span style="width:12px; height:2px; background:#38bdf8;"></span> Camera look direction</div>
+        </div>
+        <div class="cloud-hud">
+          <button class="pill-btn active" id="btn-orbit">Auto-Orbit</button>
+          <button class="pill-btn active" id="btn-frustums">Camera Frustums</button>
+          <button class="pill-btn" id="btn-color-mode">Continuous Height Gradient</button>
+          <button class="pill-btn" id="btn-reset-cam">Reset View</button>
+        </div>
+      </div>
+      <div class="map-sidebar">
+        <div>
+          <div style="font-size:14px; font-weight:700;">Exact Binary Layout (<code>CS2B v1</code>)</div>
+          <p style="font-size:12.5px; color:var(--muted); margin-top:4px;" id="cloud-source-note"></p>
+        </div>
+        <div class="spec-list">
+          <div class="spec-row"><span>Fixed Header + Zero Padding</span><code>96 bytes</code></div>
+          <div class="spec-row"><span>Mapped Camera Poses (SO(3))</span><code id="spec-views">—</code></div>
+          <div class="spec-row"><span>3D Architectural Corners (4 mm int16)</span><code id="spec-pts">—</code></div>
+          <div class="spec-row"><span>PQ-32 Descriptors (32 B / corner)</span><code>32 B × N</code></div>
+          <div class="spec-row"><span>Compressed Total Tile Size</span><code id="spec-kb">—</code></div>
+          <div class="spec-row"><span>Stored Photos / Faces / Plates</span><code style="color:var(--emerald)">0 bytes</code></div>
+        </div>
+        <div class="note-box" style="margin-top:auto;">
+          <strong>Why corner clouds instead of Gaussian splats?</strong> A 150 m splat takes ~9 MB and smears off-path. A Cornerstone <code>.cbin</code> tile takes ~0.15 MB (60× smaller), stores zero photos, and runs straight on Apple's Neural Engine.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. REAL 1-CLICK LOCALIZATION PROOF -->
+  <section id="proof">
+    <div class="section-head">
+      <div>
+        <h3>3. Real ALIKED-N16 + LightGlue Localization Proof</h3>
+        <p>Authentic geometric matches computed by Cornerstone's commercial Apache-2.0 stack on public Day, Snow, and Pitch-Night streets — zero simulated overlays.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="tabs" id="proof-tabs"></div>
+      <div class="proof-body">
+        <div class="proof-top">
+          <div>
+            <span class="eyebrow" style="margin-bottom:6px;" id="proof-badge"></span>
+            <h4 style="font-size:17px; font-weight:700;" id="proof-title"></h4>
+            <div style="font-size:13px; color:var(--muted);" id="proof-sub"></div>
+          </div>
+          <div class="proof-controls">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="toggle-lines" checked /> Show Inlier Lines
+            </label>
+            <label style="display:flex; align-items:center; gap:8px;">
+              Min Score: <input type="range" id="score-slider" min="0.1" max="0.9" step="0.05" value="0.25" />
+              <code id="score-val" style="color:var(--gold); width:32px;">0.25</code>
+            </label>
+          </div>
+        </div>
+
+        <div class="proof-stage" id="proof-stage">
+          <div class="proof-imgs">
+            <div class="proof-pane" id="pane-q">
+              <img id="img-q" alt="Query street photo" />
+              <div class="pane-tag" id="lbl-q">Query</div>
+            </div>
+            <div class="proof-pane" id="pane-r">
+              <img id="img-r" alt="Reference map view" />
+              <div class="pane-tag" id="lbl-r">Mapped View</div>
+            </div>
+          </div>
+          <svg id="proof-svg"></svg>
+        </div>
+
+        <div class="proof-metrics">
+          <div class="metric-card">
+            <div class="m-lbl">Verified Geometric Inliers (RANSAC)</div>
+            <div class="m-val" style="color:var(--emerald); font-family:var(--mono)" id="m-inliers">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="m-lbl">Measured Accuracy</div>
+            <div class="m-val" id="m-err">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="m-lbl">Why It Matters</div>
+            <div class="m-val" style="font-size:13px; font-weight:500; color:var(--muted)" id="m-note">—</div>
+          </div>
+        </div>
+        <div style="font-size:12px; color:var(--muted);" id="proof-license"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. PIONEERS LEADERBOARD & CONTRIBUTE -->
+  <section id="pioneers">
+    <div class="bottom-grid">
+      <div class="card">
+        <div style="padding:18px 18px 10px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <h3 style="font-size:17px; font-weight:700;">Verified Map Pioneers</h3>
+            <p style="font-size:12.5px; color:var(--muted);">Credited to who processed &amp; submitted the PR-merged <code>.cbin</code> tiles (photo source licences stay in attribution; raw recordings do not count).</p>
+          </div>
+        </div>
+        <table class="pioneer-table">
+          <thead>
+            <tr><th>#</th><th>Pioneer</th><th>S2 Cells</th><th>Est. km</th><th>3D Corners</th></tr>
+          </thead>
+          <tbody id="pioneer-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div style="padding:18px 18px 10px; border-bottom:1px solid var(--border);">
+          <h3 style="font-size:17px; font-weight:700;">Add Your Street in 3 Steps</h3>
+          <p style="font-size:12.5px; color:var(--muted);">No Linux GPU required — use our free Google Colab T4 notebook.</p>
+        </div>
+        <div class="steps-list">
+          <div class="step-item">
+            <div class="step-num">1</div>
+            <div>
+              <h4>Record a walk or dashcam clip</h4>
+              <p>Use Cornerstone iOS Developer Mode (includes ARKit VIO + GPS) or any standard dashcam/phone <code>.mp4</code>.</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">2</div>
+            <div>
+              <h4>Map &amp; mask in Google Colab (Free T4 GPU)</h4>
+              <p>Run <code>Cornerstone_Map_Colab.ipynb</code>, add off-center privacy boxes around home/work, and export verified photo-free <code>.cbin</code> tiles.</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">3</div>
+            <div>
+              <h4>Open a PR → Auto-Verify &amp; Go Live</h4>
+              <p>GitHub Actions checks exact binary layout, coordinates, and zero overwrites. Once merged, your street lights up for everyone and joins the Pioneers board.</p>
+            </div>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:4px;">
+            <a class="btn btn-primary" id="colab-link-2" href="https://colab.research.google.com/github/kieran514/Cornerstone/blob/main/notebooks/Cornerstone_Map_Colab.ipynb" target="_blank" rel="noopener">Open Colab Notebook</a>
+            <a class="btn" href="https://github.com/kieran514/Cornerstone/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Read CONTRIBUTING.md</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div>Cornerstone · Core &amp; Web Explorer: Apache-2.0 · iOS App: GNU GPLv3 · Map data © OpenStreetMap contributors</div>
+  <div>Street proof photos: Mapillary (CC BY-SA 4.0) &amp; Boreas Dataset (University of Toronto)</div>
+</footer>
+
+<script>
+// Inline bootstrap hook (populated in standalone preview artifact; fetched from ./data/explorer_data.json when hosted)
+window.__INLINE_EXPLORER_DATA__ = window.__INLINE_EXPLORER_DATA__ || null;
+
+async function loadExplorerData() {
+  if (window.__INLINE_EXPLORER_DATA__) return window.__INLINE_EXPLORER_DATA__;
+  const resp = await fetch("./data/explorer_data.json");
+  if (!resp.ok) throw new Error("Could not load explorer_data.json");
+  return await resp.json();
+}
+
+function initStats(data) {
+  document.getElementById("stat-cells").textContent = data.summary.cells.toLocaleString();
+  document.getElementById("stat-km").textContent = data.summary.est_km.toFixed(1) + " km";
+  document.getElementById("stat-mb").textContent = data.summary.mb.toFixed(1) + " MB";
+  document.getElementById("colab-link").href = data.colab_url;
+  document.getElementById("colab-link-2").href = data.colab_url;
+  document.getElementById("repo-link").href = data.repo_url;
+}
+
+function renderPioneers(pioneers) {
+  const tbody = document.getElementById("pioneer-rows");
+  tbody.innerHTML = pioneers.map((p, i) => `
+    <tr>
+      <td><span class="rank-pill">${i + 1}</span></td>
+      <td style="font-weight:700;">${p.handle}</td>
+      <td style="font-family:var(--mono); font-weight:700;">${p.cells}</td>
+      <td style="font-family:var(--mono); color:var(--muted);">${p.km.toFixed(1)} km</td>
+      <td style="font-family:var(--mono); color:var(--muted);">${(p.points || 0).toLocaleString()}</td>
+    </tr>
+  `).join("");
+}
+
+function initMap(data) {
+  const map = L.map("coverage-map", { zoomControl: true, scrollWheelZoom: true });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "© OpenStreetMap contributors"
+  }).addTo(map);
+
+  const layerGroup = L.featureGroup().addTo(map);
+  let selectedPoly = null;
+
+  function showCell(cell, poly) {
+    if (selectedPoly) {
+      selectedPoly.setStyle({ weight: 1.8, fillOpacity: 0.38 });
+    }
+    selectedPoly = poly;
+    poly.setStyle({ weight: 3.5, fillOpacity: 0.65 });
+
+    document.getElementById("insp-token").textContent = cell.token;
+    document.getElementById("insp-views").textContent = cell.views.toLocaleString();
+    document.getElementById("insp-pts").textContent = cell.points.toLocaleString();
+    document.getElementById("insp-kb").textContent = cell.kb.toFixed(1) + " KB";
+    document.getElementById("insp-pioneer").textContent = cell.pioneers.join(", ");
+    document.getElementById("insp-files").textContent = cell.files.join(" · ");
+    document.getElementById("insp-cloud-btn").style.display = cell.has_cloud ? "inline-flex" : "none";
+  }
+
+  let defaultTarget = null;
+  data.cells.forEach(cell => {
+    const isCommunity = !!cell.is_mapillary || cell.files.some(f => f.includes(".mly_"));
+    const color = isCommunity ? "#f4c35a" : "#e06236";
+    const poly = L.polygon(cell.poly, {
+      color: color,
+      weight: 1.8,
+      fillColor: color,
+      fillOpacity: 0.38
+    }).addTo(layerGroup);
+    poly.on("click", () => showCell(cell, poly));
+    if (cell.token === "4870a4abd" || !defaultTarget) {
+      defaultTarget = { cell, poly };
+    }
+  });
+
+  const bounds = layerGroup.getBounds();
+  if (bounds.isValid()) map.fitBounds(bounds.pad(0.18));
+  setTimeout(() => { map.invalidateSize(); if (bounds.isValid()) map.fitBounds(bounds.pad(0.18)); }, 200);
+  if (defaultTarget) showCell(defaultTarget.cell, defaultTarget.poly);
+
+  document.getElementById("btn-grey").onclick = () => {
+    document.getElementById("map-wrap").classList.add("map-grey");
+    document.getElementById("btn-grey").classList.add("active");
+    document.getElementById("btn-color").classList.remove("active");
+  };
+  document.getElementById("btn-color").onclick = () => {
+    document.getElementById("map-wrap").classList.remove("map-grey");
+    document.getElementById("btn-color").classList.add("active");
+    document.getElementById("btn-grey").classList.remove("active");
+  };
+  document.getElementById("btn-fit").onclick = () => {
+    if (bounds.isValid()) map.fitBounds(bounds.pad(0.18));
+  };
+
+  // Optional live CDN sync check (non-blocking)
+  fetch(data.cdn_url + "/index.json").then(r => r.ok ? r.json() : null).then(live => {
+    if (live && Array.isArray(live.cells)) {
+      document.getElementById("cdn-sync-status").textContent =
+        `Live CDN verified: ${live.cells.length} cells on R2`;
+    }
+  }).catch(() => {});
+  fetch(data.cdn_url + "/contributors.json").then(r => r.ok ? r.json() : null).then(c => {
+    if (c && Array.isArray(c.pioneers) && c.pioneers.length) {
+      renderPioneers(c.pioneers);
+    }
+  }).catch(() => {});
+}
+
+function initCloud(cloud) {
+  document.getElementById("cloud-tile-name").textContent = cloud.tile;
+  document.getElementById("cloud-source-note").textContent = cloud.source;
+  document.getElementById("spec-views").textContent = `${cloud.total_views} views`;
+  document.getElementById("spec-pts").textContent = `${cloud.total_points.toLocaleString()} pts`;
+  document.getElementById("spec-kb").textContent = `${cloud.kb.toFixed(1)} KB`;
+
+  const canvas = document.getElementById("cloud-canvas");
+  const ctx = canvas.getContext("2d");
+  let yaw = 0.55, pitch = 0.42, zoom = 1.0;
+  let autoOrbit = true, showFrustums = true, elevColor = false;
+  let dragging = false, lx = 0, ly = 0;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  canvas.addEventListener("pointerdown", e => {
+    dragging = true; lx = e.clientX; ly = e.clientY; autoOrbit = false;
+    document.getElementById("btn-orbit").classList.remove("active");
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    yaw += (e.clientX - lx) * 0.008;
+    pitch = Math.max(-1.35, Math.min(1.35, pitch + (e.clientY - ly) * 0.008));
+    lx = e.clientX; ly = e.clientY;
+  });
+  canvas.addEventListener("pointerup", () => { dragging = false; });
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    zoom = Math.max(0.45, Math.min(3.0, zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+  }, { passive: false });
+
+  document.getElementById("btn-orbit").onclick = e => {
+    autoOrbit = !autoOrbit; e.target.classList.toggle("active", autoOrbit);
+  };
+  document.getElementById("btn-frustums").onclick = e => {
+    showFrustums = !showFrustums; e.target.classList.toggle("active", showFrustums);
+  };
+  document.getElementById("btn-color-mode").onclick = e => {
+    elevColor = !elevColor; e.target.classList.toggle("active", elevColor);
+    const ptsLeg = document.getElementById("cloud-legend-pts");
+    if (elevColor) {
+      ptsLeg.innerHTML = `
+        <div style="display:flex; align-items:center; gap:8px; color:var(--muted);">
+          <span>0 m</span>
+          <span style="flex:1; height:8px; border-radius:4px; background:linear-gradient(90deg,#38bdf8,#9aa6c8,#e06236);"></span>
+          <span>14 m+</span>
+        </div>`;
+    } else {
+      ptsLeg.innerHTML = `
+        <div style="display:flex; align-items:center; gap:7px; color:var(--muted);"><span style="width:9px; height:9px; border-radius:50%; background:#f4c35a;"></span> Building walls &amp; rooflines (&gt; 2.5 m)</div>
+        <div style="display:flex; align-items:center; gap:7px; color:var(--muted);"><span style="width:9px; height:9px; border-radius:50%; background:#e06236;"></span> Road, kerbs &amp; lower facades (&le; 2.5 m)</div>`;
+    }
+  };
+  document.getElementById("btn-reset-cam").onclick = () => {
+    yaw = 0.55; pitch = 0.42; zoom = 1.0;
+  };
+
+  function project(x, y, z, w, h) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // Rotate around Z (up) then tilt X
+    const x1 = x * cy - y * sy;
+    const y1 = x * sy + y * cy;
+    const z1 = z;
+    const y2 = y1 * cp - z1 * sp;
+    const z2 = y1 * sp + z1 * cp;
+    const depth = y2 + 56.0;
+    if (depth < 4.0) return null;
+    const f = Math.min(w, h) * 0.95 * zoom;
+    return [w * 0.5 + (x1 * f) / depth, h * 0.54 - (z2 * f) / depth, depth];
+  }
+
+  function frame() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    if (autoOrbit && !dragging) yaw += 0.004;
+
+    // Subtle ground grid
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    for (let g = -30; g <= 30; g += 10) {
+      const a = project(g, -30, -1.5, w, h), b = project(g, 30, -1.5, w, h);
+      if (a && b) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+      const c = project(-30, g, -1.5, w, h), d = project(30, g, -1.5, w, h);
+      if (c && d) { ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke(); }
+    }
+
+    // 3D architectural corners
+    const pts = cloud.points;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const pr = project(p[0], p[1], p[2], w, h);
+      if (!pr) continue;
+      const alpha = Math.max(0.18, Math.min(0.95, 1.25 - pr[2] / 95));
+      if (elevColor) {
+        const t = Math.max(0, Math.min(1, (p[2] + 2) / 14));
+        const r = Math.round(56 + t * 188);
+        const g = Math.round(189 - t * 60);
+        const b = Math.round(248 - t * 165);
+        ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
+      } else {
+        const warm = p[2] > 2.5 ? "244,195,90" : "224,98,54";
+        ctx.fillStyle = `rgba(${warm},${alpha.toFixed(2)})`;
+      }
+      const sz = pr[2] < 45 ? 2.1 : 1.5;
+      ctx.fillRect(pr[0], pr[1], sz, sz);
+    }
+
+    // Camera trajectory & frustums
+    if (showFrustums && cloud.cameras.length) {
+      ctx.strokeStyle = "rgba(52,211,153,0.75)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      let started = false;
+      cloud.cameras.forEach(c => {
+        const pr = project(c.p[0], c.p[1], c.p[2], w, h);
+        if (!pr) return;
+        if (!started) { ctx.moveTo(pr[0], pr[1]); started = true; } else { ctx.lineTo(pr[0], pr[1]); }
+      });
+      ctx.stroke();
+
+      cloud.cameras.forEach(c => {
+        const p0 = project(c.p[0], c.p[1], c.p[2], w, h);
+        const p1 = project(c.p[0] + c.f[0] * 2.4, c.p[1] + c.f[1] * 2.4, c.p[2] + c.f[2] * 2.4, w, h);
+        if (p0 && p1) {
+          ctx.strokeStyle = "rgba(56,189,248,0.65)";
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+          ctx.fillStyle = "#34d399";
+          ctx.beginPath(); ctx.arc(p0[0], p0[1], 3.0, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function initProofs(proofs) {
+  const tabsEl = document.getElementById("proof-tabs");
+  const svg = document.getElementById("proof-svg");
+  const imgQ = document.getElementById("img-q");
+  const imgR = document.getElementById("img-r");
+  const toggleLines = document.getElementById("toggle-lines");
+  const slider = document.getElementById("score-slider");
+  const scoreVal = document.getElementById("score-val");
+  let active = proofs[0];
+
+  function drawOverlay() {
+    svg.innerHTML = "";
+    if (!toggleLines.checked) return;
+    const minScore = parseFloat(slider.value);
+    const stageRect = document.getElementById("proof-stage").getBoundingClientRect();
+    const qRect = imgQ.getBoundingClientRect();
+    const rRect = imgR.getBoundingClientRect();
+    if (!qRect.width || !rRect.width) return;
+
+    const ns = "http://www.w3.org/2000/svg";
+    let drawn = 0;
+    active.lines.forEach(([x0, y0, x1, y1, sc]) => {
+      if (sc < minScore) return;
+      drawn++;
+      const ax = (qRect.left - stageRect.left) + x0 * qRect.width;
+      const ay = (qRect.top - stageRect.top) + y0 * qRect.height;
+      const bx = (rRect.left - stageRect.left) + x1 * rRect.width;
+      const by = (rRect.top - stageRect.top) + y1 * rRect.height;
+
+      const line = document.createElementNS(ns, "line");
+      line.setAttribute("x1", ax); line.setAttribute("y1", ay);
+      line.setAttribute("x2", bx); line.setAttribute("y2", by);
+      const col = sc > 0.65 ? "#34d399" : (sc > 0.45 ? "#f4c35a" : "#e06236");
+      line.setAttribute("stroke", col);
+      line.setAttribute("stroke-opacity", "0.78");
+      line.setAttribute("stroke-width", "1.4");
+      svg.appendChild(line);
+
+      for (const [cx, cy] of [[ax, ay], [bx, by]]) {
+        const dot = document.createElementNS(ns, "circle");
+        dot.setAttribute("cx", cx); dot.setAttribute("cy", cy); dot.setAttribute("r", "3");
+        dot.setAttribute("fill", col);
+        svg.appendChild(dot);
+      }
+    });
+    document.getElementById("m-inliers").textContent = `${active.inliers} / ${active.raw_matches} inliers (showing ${drawn})`;
+  }
+
+  function select(p) {
+    active = p;
+    [...tabsEl.children].forEach(b => b.classList.toggle("active", b.dataset.id === p.id));
+    document.getElementById("proof-badge").textContent = p.badge;
+    document.getElementById("proof-title").textContent = p.title;
+    document.getElementById("proof-sub").textContent = p.subtitle;
+    document.getElementById("lbl-q").textContent = p.query_label;
+    document.getElementById("lbl-r").textContent = p.ref_label;
+    document.getElementById("m-err").textContent = p.measured_err_label;
+    document.getElementById("m-note").textContent = p.gps_note;
+    document.getElementById("proof-license").textContent = p.license;
+    imgQ.onload = drawOverlay;
+    imgR.onload = drawOverlay;
+    imgQ.src = p.query_img;
+    imgR.src = p.ref_img;
+    setTimeout(drawOverlay, 60);
+  }
+
+  proofs.forEach(p => {
+    const b = document.createElement("button");
+    b.className = "tab"; b.dataset.id = p.id; b.textContent = p.title;
+    b.onclick = () => select(p);
+    tabsEl.appendChild(b);
+  });
+
+  toggleLines.onchange = drawOverlay;
+  slider.oninput = () => { scoreVal.textContent = parseFloat(slider.value).toFixed(2); drawOverlay(); };
+  window.addEventListener("resize", drawOverlay);
+  select(proofs[0]);
+}
+
+loadExplorerData().then(data => {
+  initStats(data);
+  renderPioneers(data.pioneers);
+  initMap(data);
+  initCloud(data.cloud);
+  initProofs(data.proofs);
+}).catch(err => {
+  console.error(err);
+  document.getElementById("cdn-sync-status").textContent = "Error loading explorer_data.json: " + err.message;
+});
+</script>
+</body>
+</html>

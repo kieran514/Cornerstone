@@ -1,0 +1,3 @@
+/* Made by tools/strings.py from ios/strings.json. Do not edit. */
+NSCameraUsageDescription = "Камера находит ваше место на улицах с картой. Фото никогда не покидают телефон.";
+NSLocationWhenInUseUsageDescription = "Ваша геопозиция зажигает пройденные квадраты и выбирает нужную часть карты.";

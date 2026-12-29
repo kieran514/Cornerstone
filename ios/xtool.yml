@@ -2,3 +2,31 @@ version: 1
 bundleID: org.cornerstone.live
 infoPath: Info.plist
 iconPath: AppIcon.png
+# Without the models the app can never lock on. Export them first: tools/export_coreml_vps.py
+resources:
+  - Models/ALIKEDLocal.mlpackage
+  - Models/ALIKEDLocalPortrait.mlpackage
+  - Models/DINOv2Look.mlpackage
+  - Models/LightGlueALIKED.mlpackage
+  - PrivacyInfo.xcprivacy
+  - Languages/en.lproj
+  - Languages/es.lproj
+  - Languages/pt.lproj
+  - Languages/fr.lproj
+  - Languages/de.lproj
+  - Languages/it.lproj
+  - Languages/nl.lproj
+  - Languages/pl.lproj
+  - Languages/tr.lproj
+  - Languages/ru.lproj
+  - Languages/uk.lproj
+  - Languages/ar.lproj
+  - Languages/he.lproj
+  - Languages/hi.lproj
+  - Languages/id.lproj
+  - Languages/vi.lproj
+  - Languages/th.lproj
+  - Languages/ja.lproj
+  - Languages/ko.lproj
+  - Languages/zh-Hans.lproj
+  - Languages/zh-Hant.lproj

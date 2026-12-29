@@ -4,6 +4,12 @@
   <key>CFBundleDisplayName</key><string>Cornerstone</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>UILaunchScreen</key><dict/>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>es</string><string>pt</string><string>fr</string><string>de</string><string>it</string><string>nl</string><string>pl</string><string>tr</string><string>ru</string><string>uk</string><string>ar</string><string>he</string><string>hi</string><string>id</string><string>vi</string><string>th</string><string>ja</string><string>ko</string><string>zh-Hans</string><string>zh-Hant</string></array>
+  <!-- Where anonymous counts go if the player agrees (server/README.md). Empty: nothing is asked and nothing is sent. -->
+  <key>CSReportURL</key><string></string>
+  <!-- World boards. Set to true once the app has the Game Center entitlement (paid membership). -->
+  <key>CSGameCenter</key><false/>
   <key>NSCameraUsageDescription</key><string>The camera tracks your movement and finds your position on the mapped street.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>GPS picks the part of the map to search.</string>
   <key>UIRequiredDeviceCapabilities</key><array><string>arkit</string></array>

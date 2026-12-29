@@ -1,0 +1,3 @@
+/* Made by tools/strings.py from ios/strings.json. Do not edit. */
+NSCameraUsageDescription = "Camera tìm vị trí của bạn trên các con phố đã có bản đồ. Ảnh không bao giờ rời khỏi điện thoại.";
+NSLocationWhenInUseUsageDescription = "Vị trí của bạn thắp sáng các ô bạn đi qua và chọn đúng phần bản đồ.";

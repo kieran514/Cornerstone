@@ -1,0 +1,3 @@
+/* Made by tools/strings.py from ios/strings.json. Do not edit. */
+NSCameraUsageDescription = "Kamera menemukan posisimu di jalan yang sudah dipetakan. Foto tidak pernah keluar dari ponselmu.";
+NSLocationWhenInUseUsageDescription = "Lokasimu menyalakan kotak yang kamu lewati dan memilih bagian peta yang tepat.";
