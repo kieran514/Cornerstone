@@ -25,11 +25,11 @@ final class Fusion {
     private struct Seen { var v: Vio, p: Local, yaw: Double?, sd, walked: Double, corners = 0, time = 0.0 }
 
     private(set) var origin: Frame0?
-    private var gps: [Seen] = [], fixes: [Seen] = [], walked = 0.0, clock = 0.0, last: Vio?, turn: (c: Double, s: Double, mean: (a: Double, b: Double, up: Double), to: Local)?, source = Source.none, lastGPS: (p: Local, sd: Double)?, height: Double?, lastGood: Double?
+    private var gps: [Seen] = [], fixes: [Seen] = [], walked = 0.0, clock = 0.0, last: Vio?, turn: (c: Double, s: Double, mean: (a: Double, b: Double, up: Double), to: Local)?, source = Source.none, lastGPS: (p: Local, sd: Double)?, height: Double?, lastGood: Double?, visualRMS = 0.25
     private(set) var agreeing = 0
     static let alone = 50  // corners a photo needs to be believed before a second one agrees
 
-    func reset() { gps = []; fixes = []; turn = nil; last = nil; walked = 0; clock = 0; height = nil; lastGood = nil; agreeing = 0; source = lastGPS == nil ? .none : .gps }
+    func reset() { gps = []; fixes = []; turn = nil; last = nil; walked = 0; clock = 0; height = nil; lastGood = nil; visualRMS = 0.25; agreeing = 0; source = lastGPS == nil ? .none : .gps }
 
     /// A new session, perhaps in another town: forget everything.
     func clear() { origin = nil; lastGPS = nil; reset() }
@@ -86,6 +86,18 @@ final class Fusion {
         let r = hypot(C, S), newest = good.map(\.walked).max() ?? walked, since = walked - newest; sw = 0; a = 0; b = 0; e = 0; n = 0
         for (s, w, v) in all { let k = v ? exp(-(newest - s.walked) / 6) / (s.sd * s.sd + 9e-4 * since * since) : w; sw += k; a += k * s.v.a; b += k * s.v.b; e += k * s.p.e; n += k * s.p.n }
         turn = (C / r, S / r, (a / sw, b / sw, 0), Local(e: e / sw, n: n / sw, up: 0)); if suw > 0 { height = (up - u) / suw }
+        if good.count >= 2, let t = turn {
+            var sq = 0.0
+            for f in good {
+                let x = f.v.a - t.mean.a, y = f.v.b - t.mean.b
+                let de = (t.to.e + t.c * x - t.s * y) - f.p.e, dn = (t.to.n + t.s * x + t.c * y) - f.p.n
+                sq += de * de + dn * dn
+            }
+            let rms = (sq / Double(good.count)).squareRoot()
+            visualRMS = max(good.count >= 3 ? 0.04 : 0.08, min(1.5, rms))
+        } else {
+            visualRMS = 0.25
+        }
         source = good.isEmpty ? .vio : .vps
     }
 
@@ -94,7 +106,7 @@ final class Fusion {
         let since = lastGood.map { walked - $0 } ?? .infinity
         guard let t = turn, let v = last else { return lastGPS.map { Answer(p: $0.p, yaw: nil, error: $0.sd, source: .gps, sinceFix: since) } }
         let x = v.a - t.mean.a, y = v.b - t.mean.b, p = Local(e: t.to.e + t.c * x - t.s * y, n: t.to.n + t.s * x + t.c * y, up: height.map { v.up + $0 } ?? 0)
-        let vps = source == .vps && since < 100, err = vps ? hypot(agreeing > 1 ? 0.2 : 0.5, 0.03 * since) : lastGPS?.sd ?? 10
+        let vps = source == .vps && since < 100, err = vps ? hypot(visualRMS, 0.025 * since) : lastGPS?.sd ?? 10
         return Answer(p: p, yaw: v.yaw - atan2(t.s, t.c), error: err, source: vps ? .vps : .vio, sinceFix: since)
     }
 }
