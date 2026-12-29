@@ -51,7 +51,7 @@ struct Main: View {
     @State private var list = false
     @Environment(\.verticalSizeClass) private var tall
     @AppStorage("server") private var server = ""
-    @AppStorage("cdnURL") private var cdnURL = "https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev"
+    @AppStorage("cdnURL") private var cdnURL = "https://tiles.kieransaunders.com"
     @AppStorage("onDevice") private var onDevice = true
     @AppStorage("devMode") private var devMode = false
     @AppStorage("keep") private var keep = true
@@ -106,7 +106,7 @@ struct Main: View {
                     Divider().overlay(Color.stone.opacity(0.2))
                     Picker("Mode", selection: $onDevice) { Text("On-device (S2 CDN)").tag(true); Text("Remote PC").tag(false) }.pickerStyle(.segmented).padding(.vertical, 8).onChange(of: onDevice) { check() }
                     if onDevice {
-                        HStack { Text("Map host"); TextField("https://pub-xxx.r2.dev", text: $cdnURL).multilineTextAlignment(.trailing).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().foregroundStyle(Color.lichen).onSubmit { check() }
+                        HStack { Text("Map host"); TextField("https://tiles.kieransaunders.com", text: $cdnURL).multilineTextAlignment(.trailing).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().foregroundStyle(Color.lichen).onSubmit { check() }
                             if let reached { Image(systemName: reached ? "checkmark" : "xmark").foregroundStyle(reached ? Color.lichen : Color.brick).accessibilityLabel(reached ? "Connected" : "Not answering") } }.frame(minHeight: 48)
                     } else {
                         HStack { Text("My PC"); TextField("http://address:8140", text: $server).multilineTextAlignment(.trailing).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().foregroundStyle(Color.lichen).onSubmit { check() }

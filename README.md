@@ -20,18 +20,18 @@
 The stats card and animated coverage map below update automatically from the static CDN whenever a community PR merges:
 
 <p align="center">
-  <img src="https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/stats_card.svg" alt="Cornerstone live coverage stats and verified Map Pioneers" width="100%"/>
+  <img src="https://tiles.kieransaunders.com/stats_card.svg" alt="Cornerstone live coverage stats and verified Map Pioneers" width="100%"/>
 </p>
 
 <details>
 <summary><b>View Animated S2 Coverage Growth Map (Live from R2 CDN)</b></summary>
 <p align="center">
-  <img src="https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/map_growth_live.gif" alt="Live Cornerstone community S2 map growing route by route over OpenStreetMap" width="100%"/>
+  <img src="https://tiles.kieransaunders.com/map_growth_live.gif" alt="Live Cornerstone community S2 map growing route by route over OpenStreetMap" width="100%"/>
 </p>
 </details>
 
-- **Map your street for free on Google Colab (T4 GPU, zero local setup):** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kieran514/Cornerstone/blob/main/notebooks/Cornerstone_Map_Colab.ipynb)
-- **Explore live 3D corner clouds & real Day/Snow/Night matches:** [`web/index.html`](web/index.html) · **Interactive iOS preview:** [`web/ios-preview.html`](web/ios-preview.html) · **Contributor guide:** [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- **Live Interactive 3D Explorer & Coverage Map:** **[cornerstone.kieransaunders.com](https://cornerstone.kieransaunders.com)** · **Interactive iPhone Preview:** **[cornerstone.kieransaunders.com/ios-preview.html](https://cornerstone.kieransaunders.com/ios-preview.html)**
+- **Map your street for free on Google Colab (T4 GPU, zero local setup):** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kieran514/Cornerstone/blob/main/notebooks/Cornerstone_Map_Colab.ipynb) · **Contributor guide:** [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ---
 
@@ -78,7 +78,7 @@ You need Linux, an NVIDIA GPU with 12 GB of memory, and about 30 GB of free disk
 
    # Pack into S2 cells with the shared codebook, leaving out your private places
    mkdir -p out/$NAME/vps_s2
-   curl -fsSL https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/codebook.bin -o out/$NAME/vps_s2/codebook.bin
+   curl -fsSL https://tiles.kieransaunders.com/codebook.bin -o out/$NAME/vps_s2/codebook.bin
    python vps/tiles.py pack out/$NAME out/$NAME/whole.npz out/$NAME/vps_s2 16 $TAG \
      --features aliked --aspect-look --dedup-m 12 --privacy-zones my_privacy.json
    python vps/tiles.py shrink out/$NAME/vps_s2
