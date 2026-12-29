@@ -50,3 +50,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_6aftetebzi.cbin` | RyanBush (Mapillary) | 23 October 2025 | [Mapillary `6AfTetEBziUJIM`](https://www.mapillary.com/app/?pKey=1528121905096210) |
 | `*.mly_6mgcapzi90.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `6mgcapzi90vdfs`](https://www.mapillary.com/app/?pKey=3951237408285840) |
 | `*.mly_v9mozm114s.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `v9mozm114slxq1`](https://www.mapillary.com/app/?pKey=1636987436690517) |
+| `*.mly_9i2s2eh2vl.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `9i2s2eh2vltz9u`](https://www.mapillary.com/app/?pKey=761855174485353) |
