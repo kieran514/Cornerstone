@@ -132,49 +132,43 @@ def _emit_direction_cands(
 
 def discover_panoramax(bbox: tuple[float, float, float, float], max_frames: int = 120) -> list[dict]:
     min_lon, min_lat, max_lon, max_lat = bbox
-    url = f"https://api.panoramax.xyz/api/collections?bbox={min_lon},{min_lat},{max_lon},{max_lat}&limit=50"
-    cols = _get_json(url).get("collections", [])
+    # Use STAC /api/search so even mega-collections (>5,000 photos, e.g. Birmingham 10k-25k drives)
+    # return frames strictly inside `bbox`, and detect 360° from item-level field_of_view!
+    url = f"https://api.panoramax.xyz/api/search?bbox={min_lon},{min_lat},{max_lon},{max_lat}&limit=500"
+    feats = _get_json(url).get("features", [])
+    by_col: dict[str, list[dict]] = {}
+    col_pano: dict[str, int] = {}
+    for it in feats:
+        col_id = it.get("collection") or ""
+        coords = (it.get("geometry") or {}).get("coordinates")
+        props = it.get("properties") or {}
+        href = ((it.get("assets") or {}).get("sd") or (it.get("assets") or {}).get("hd") or {}).get("href")
+        if not col_id or not coords or not href:
+            continue
+        fov = (props.get("pers:interior_orientation") or {}).get("field_of_view")
+        if fov and float(fov) >= 300:
+            col_pano[col_id] = col_pano.get(col_id, 0) + 1
+        by_col.setdefault(col_id, []).append({
+            "id": it["id"],
+            "lon": float(coords[0]),
+            "lat": float(coords[1]),
+            "t": _parse_iso_ms(props.get("datetime")),
+            "heading": float(props.get("view:azimuth") or 0.0),
+            "url": href,
+        })
+
     cands = []
-    for c in cols:
-        cnt = int((c.get("stats:items") or {}).get("count") or 0)
-        if cnt < 28 or cnt > 5000:
+    for col_id, frs in by_col.items():
+        if len(frs) < 28:
             continue
-        providers = [p.get("name", "") for p in c.get("providers", [])]
-        if any("mapcomplete" in p.lower() for p in providers):
-            continue
-        fovs = (c.get("summaries") or {}).get("pers:interior_orientation") or []
-        is_pano = bool(fovs and float(fovs[0].get("field_of_view") or 90) >= 180)
-        col_id = c["id"]
-        try:
-            items = _get_json(f"https://api.panoramax.xyz/api/collections/{col_id}/items?limit=600").get("features", [])
-        except Exception:
-            continue
-        frs = []
-        for it in items:
-            coords = (it.get("geometry") or {}).get("coordinates")
-            props = it.get("properties") or {}
-            href = ((it.get("assets") or {}).get("sd") or (it.get("assets") or {}).get("hd") or {}).get("href")
-            if not coords or not href:
-                continue
-            frs.append({
-                "id": it["id"],
-                "lon": float(coords[0]),
-                "lat": float(coords[1]),
-                "t": _parse_iso_ms(props.get("datetime")),
-                "heading": float(props.get("view:azimuth") or 0.0),
-                "url": href,
-            })
         frs.sort(key=lambda x: x["t"])
-        if not frs:
-            continue
-        creator = providers[0] if providers else "Panoramax contributor"
-        lic = c.get("license") or "CC-BY-SA-4.0"
+        is_pano = col_pano.get(col_id, 0) > len(frs) // 2
         date_s = datetime.fromtimestamp(frs[0]["t"] / 1000.0, tz=timezone.utc).strftime("%d %B %Y") if frs[0]["t"] else "Unknown"
         base_meta = {
             "source": "panoramax",
             "seq": col_id,
-            "creator": creator,
-            "license": lic,
+            "creator": "Panoramax contributor",
+            "license": "CC-BY-SA-4.0",
             "date": date_s,
             "link": f"https://api.panoramax.xyz/#focus=pic&pic={frs[0]['id']}",
         }

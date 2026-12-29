@@ -67,7 +67,7 @@ def _pinhole_maps(
 def equirect_to_pinhole(
     img: np.ndarray,
     yaw_deg: float = 0.0,
-    pitch_deg: float = -3.0,
+    pitch_deg: float = 2.0,
     hfov_deg: float = 90.0,
     out_w: int = 960,
     out_h: int = 640,
