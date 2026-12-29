@@ -38,3 +38,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_xul5csythz.cbin` | Maganga | 29 March 2024 | [Mapillary `xUl5CSythzcfmYHIMEDB4e`](https://www.mapillary.com/app/?pKey=430287009389137) |
 | `*.mly_rsufcndinx.cbin` | laye | 14 March 2019 | [Mapillary `RsUFcNdINX2OOsKBCQr3hw`](https://www.mapillary.com/app/?pKey=559757298340183) |
 | `*.mly_nmjddq1uf6.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=815125082450173) |
+| `*.mly_rgr4fwiou3.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `Rgr4fWIou30Etq`](https://www.mapillary.com/app/?pKey=856790122491027) |
