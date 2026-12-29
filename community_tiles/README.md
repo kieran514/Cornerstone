@@ -45,3 +45,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_ntejo0fd4h.cbin` | 4004 (Mapillary) | 10 June 2026 | [Mapillary `nTeJO0Fd4HizYZ`](https://www.mapillary.com/app/?pKey=4024089924553404) |
 | `*.mly_srbyd12zsr.cbin` | laye (Mapillary) | 14 March 2019 | [Mapillary `srbyd12zSRIWYg`](https://www.mapillary.com/app/?pKey=186480486627668) |
 | `*.mly_blihfzsn2v.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `BLIhFZsn2veAxb`](https://www.mapillary.com/app/?pKey=1394397859287045) |
+| `*.mly_uapwaehw4f.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `uapwaehw4fr5v2`](https://www.mapillary.com/app/?pKey=384078726145770) |
