@@ -69,3 +69,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_rqelsujwqb.cbin` | editid (Mapillary) | 25 April 2025 | [Mapillary `RQElSUJWqBZNFz`](https://www.mapillary.com/app/?pKey=2373575686354145) |
 | `*.mly_xupe2znj3i.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `xupe2znJ3iCKN1`](https://www.mapillary.com/app/?pKey=1060198796591719) |
 | `*.mly_78zpkrtqg2.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `78zpkRTqG2hcHj`](https://www.mapillary.com/app/?pKey=1112011814488481) |
+| `*.mly_ufgqqlekm6.cbin` | swinetown (Mapillary) | 26 June 2026 | [Mapillary `UFGQqleKM60dbh`](https://www.mapillary.com/app/?pKey=3084165321780459) |
