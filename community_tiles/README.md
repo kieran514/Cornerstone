@@ -110,3 +110,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_adhfz9wg_s0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `ADhFZ9WGiCJSbj`](https://www.mapillary.com/app/?pKey=395863996403471) |
 | `*.mly_zg9ipio7_s0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `zg9ipIo72wWr64`](https://www.mapillary.com/app/?pKey=985771066625703) |
 | `*.mly_mvxkj8zw_s0.cbin` | mr1 (Mapillary) | 31 August 2026 | [Mapillary `mVxkj8ZW1dYFtO`](https://www.mapillary.com/app/?pKey=1089226920226287) |
+| `*.mly_t5n3rnqp_s0.cbin` | adam2 (Mapillary) | 22 August 2019 | [Mapillary `t5n3rnqpjrzdd3`](https://www.mapillary.com/app/?pKey=212932840420598) |
