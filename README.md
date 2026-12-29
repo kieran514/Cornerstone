@@ -3,9 +3,9 @@
 **Centimetre-level visual positioning on your iPhone — 100% on-device, photo-free, and built by the community.**
 
 <p align="center">
-  <img src="docs/cornerstone_mapped_so_far.gif" alt="A phone finds itself on a Birmingham street from what its camera sees, with a chart of the typical error: 9 cm in clear weather, 16 cm in rain, 26 cm in snow and 70 cm at night. The view then zooms out to all 241 map squares in Birmingham and London." width="100%"/>
+  <img src="https://tiles.kieransaunders.com/mapped_so_far.gif" alt="A phone finds itself on a Birmingham street from what its camera sees, with a chart of the typical error: 9 cm in clear weather, 16 cm in rain, 26 cm in snow and 70 cm at night. The view then zooms out to every map square so far, with the latest count." width="100%"/>
   <br/>
-  <sub><i>A replay of a real phone walk in Birmingham, then every square mapped as of 29 December 2026. The walk's photos were matched on a PC. The errors come from a separate test on the <a href="https://www.boreas.utias.utoronto.ca/">Boreas</a> driving dataset (CC BY 4.0): the median over the photos it placed, out of 48 per condition, against survey-grade positions. At night it couldn't place 29% of them. Map © OpenStreetMap contributors.</i></sub>
+  <sub><i>A replay of a real phone walk in Birmingham, then every square mapped so far, redrawn whenever new tiles are merged. The walk's photos were matched on a PC. The errors come from a separate test on the <a href="https://www.boreas.utias.utoronto.ca/">Boreas</a> driving dataset (CC BY 4.0): the median over the photos it placed, out of 48 per condition, against survey-grade positions. At night it couldn't place 29% of them. Map © OpenStreetMap contributors.</i></sub>
 </p>
 
 ### The Problem → The Solution
