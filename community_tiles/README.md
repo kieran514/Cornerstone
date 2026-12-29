@@ -25,3 +25,5 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_44cbee2nf1.cbin` | adam2 | 08 September 2020 | [Mapillary `44cbee2nf1q2don0gis1h3`](https://www.mapillary.com/app/?pKey=1044850112711436) |
 | `*.mly_ugcjam84uj.cbin` | adam2 | 09 July 2020 | [Mapillary `ugcjam84ujva9tl6qe97ft`](https://www.mapillary.com/app/?pKey=3928329527273945) |
 | `*.mly_9j196vjs1i.cbin` | adam2 | 09 July 2020 | [Mapillary `9j196vjs1i6xrer2mx6dpw`](https://www.mapillary.com/app/?pKey=470219454047679) |
+| `*.pmx_15ef291390.cbin` | Peter Bremer (Panoramax) | 02 July 2024 | [Panoramax `15ef2913-9051-`](https://api.panoramax.xyz/#focus=pic&pic=33d8728d-8041-49a4-bca7-6cada477f74d) |
+| `*.kv_3556669.cbin` | leoaye (Kartaview) | 30 December 2018 | [Kartaview `3556669`](https://kartaview.org/details/3556669/0) |
