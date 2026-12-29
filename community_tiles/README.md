@@ -37,3 +37,9 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_m4sq4tte98.cbin` | adam2 | 11 September 2017 | [Mapillary `M4sQ4tTe98tfcJ5DvSitSQ`](https://www.mapillary.com/app/?pKey=281473807036674) |
 | `*.mly_xul5csythz.cbin` | Maganga | 29 March 2024 | [Mapillary `xUl5CSythzcfmYHIMEDB4e`](https://www.mapillary.com/app/?pKey=430287009389137) |
 | `*.mly_rsufcndinx.cbin` | laye | 14 March 2019 | [Mapillary `RsUFcNdINX2OOsKBCQr3hw`](https://www.mapillary.com/app/?pKey=559757298340183) |
+| `*.mly_nmjddq1uf6.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=815125082450173) |
+| `*.mly_rgr4fwiou3.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `Rgr4fWIou30Etq`](https://www.mapillary.com/app/?pKey=856790122491027) |
+| `*.mly_cjynurdbhl.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `cjYnURDBHLiCw0`](https://www.mapillary.com/app/?pKey=862262052618999) |
+| `*.mly_babto47mg4.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `babto47mg4bd7w`](https://www.mapillary.com/app/?pKey=473129283976904) |
+| `*.mly_325lzg6b5w.cbin` | lvl5 (Mapillary) | 24 September 2017 | [Mapillary `325lzg6b5wfm3e`](https://www.mapillary.com/app/?pKey=1746353148867981) |
+| `*.mly_ntejo0fd4h.cbin` | 4004 (Mapillary) | 10 June 2026 | [Mapillary `nTeJO0Fd4HizYZ`](https://www.mapillary.com/app/?pKey=4024089924553404) |
