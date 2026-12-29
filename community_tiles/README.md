@@ -32,3 +32,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_1hrtmpdsje.cbin` | adam2 | 13 July 2017 | [Mapillary `1hrtmpdsjer7opujdamgv8`](https://www.mapillary.com/app/?pKey=219967286219314) |
 | `*.mly_9yuooiwe-y.cbin` | adam2 | 11 September 2017 | [Mapillary `9yUOOIwE-ydYdnkaVpbtQA`](https://www.mapillary.com/app/?pKey=1458594404485636) |
 | `*.mly_l5pom9lq64.cbin` | adam2 | 08 September 2020 | [Mapillary `l5pom9lq64cj3qdh9f50aj`](https://www.mapillary.com/app/?pKey=1184029758735726) |
+| `*.mly_y7kw53q29p.cbin` | adam2 | 09 July 2020 | [Mapillary `y7kw53q29pr12kvreo3ah7`](https://www.mapillary.com/app/?pKey=114128480744139) |
