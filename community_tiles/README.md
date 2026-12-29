@@ -84,3 +84,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_s2yc46v60k.cbin` | jris (Mapillary) | 09 September 2019 | [Mapillary `s2yc46v60klqef`](https://www.mapillary.com/app/?pKey=1409265762779918) |
 | `*.mly_ptnwozdl6c.cbin` | RyanBush (Mapillary) | 05 April 2026 | [Mapillary `PTnwOzDL6ciklg`](https://www.mapillary.com/app/?pKey=940578738939443) |
 | `*.mly_4fw6obx160.cbin` | wasd42 (Mapillary) | 20 June 2020 | [Mapillary `4fw6obx1609f8b`](https://www.mapillary.com/app/?pKey=854341965173322) |
+| `*.mly_io3skmvbfw.cbin` | RyanBush (Mapillary) | 03 April 2026 | [Mapillary `iO3skmvBFw2gLf`](https://www.mapillary.com/app/?pKey=1614423013099346) |
