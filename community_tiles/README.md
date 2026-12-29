@@ -48,3 +48,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_uapwaehw4f.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `uapwaehw4fr5v2`](https://www.mapillary.com/app/?pKey=384078726145770) |
 | `*.mly_nnvvicf6l7.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `NnVvICF6L7WObZ`](https://www.mapillary.com/app/?pKey=1069510922197235) |
 | `*.mly_6aftetebzi.cbin` | RyanBush (Mapillary) | 23 October 2025 | [Mapillary `6AfTetEBziUJIM`](https://www.mapillary.com/app/?pKey=1528121905096210) |
+| `*.mly_6mgcapzi90.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `6mgcapzi90vdfs`](https://www.mapillary.com/app/?pKey=3951237408285840) |
