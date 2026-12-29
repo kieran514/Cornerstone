@@ -57,3 +57,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.pmx_bc07121df1.cbin` | Peter Bremer (Panoramax) | 05 July 2024 | [Panoramax `bc07121d-f15c-`](https://api.panoramax.xyz/#focus=pic&pic=b3df91da-5ac5-4728-b856-ffe13c1efcad) |
 | `*.pmx_1da8b52429.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `1da8b524-2953-`](https://api.panoramax.xyz/#focus=pic&pic=f9fe5c0d-a2a7-4e11-abe0-3d9e1c56e550) |
 | `*.pmx_9ab51072c0.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `9ab51072-c018-`](https://api.panoramax.xyz/#focus=pic&pic=c988052d-007d-4922-b909-03e35cd117de) |
+| `*.pmx_6e43cc4607.cbin` | Robot8A (Panoramax) | 17 November 2024 | [Panoramax `6e43cc46-0717-`](https://api.panoramax.xyz/#focus=pic&pic=77e4e092-934d-4b9b-8dec-c14b0cc30513) |
