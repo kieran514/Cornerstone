@@ -40,3 +40,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_nmjddq1uf6.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=815125082450173) |
 | `*.mly_rgr4fwiou3.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `Rgr4fWIou30Etq`](https://www.mapillary.com/app/?pKey=856790122491027) |
 | `*.mly_cjynurdbhl.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `cjYnURDBHLiCw0`](https://www.mapillary.com/app/?pKey=862262052618999) |
+| `*.mly_babto47mg4.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `babto47mg4bd7w`](https://www.mapillary.com/app/?pKey=473129283976904) |
