@@ -65,3 +65,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_gnj7dc9yr5.cbin` | laye (Mapillary) | 07 August 2018 | [Mapillary `GNj7dc9yR5eDk9`](https://www.mapillary.com/app/?pKey=455930628805912) |
 | `*.mly_uvdpme3znx.cbin` | 4004 (Mapillary) | 09 June 2026 | [Mapillary `uvdpMe3zNX59rb`](https://www.mapillary.com/app/?pKey=929230299526918) |
 | `*.mly_1y7nhcfeqk.cbin` | laye (Mapillary) | 14 March 2019 | [Mapillary `1Y7nHcFEqkaqon`](https://www.mapillary.com/app/?pKey=2847651102114016) |
+| `*.mly_ntv3eaj3ug.cbin` | adam2 (Mapillary) | 21 August 2019 | [Mapillary `ntv3eaj3ugl35c`](https://www.mapillary.com/app/?pKey=1876307445866263) |
