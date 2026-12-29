@@ -73,3 +73,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_osjk4soft2.cbin` | swinetown (Mapillary) | 26 June 2026 | [Mapillary `OsJK4SoFt2mTqU`](https://www.mapillary.com/app/?pKey=1704177987143274) |
 | `*.kv_1338255.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
 | `*.mly_kmm0wgfwty.cbin` | james (Mapillary) | 24 April 2014 | [Mapillary `kMm0WGfWTYLIqT`](https://www.mapillary.com/app/?pKey=2409544739189012) |
+| `*.mly_fqpon1jyqz.cbin` | rsandu (Mapillary) | 31 March 2018 | [Mapillary `FQPON1jYqzAW1B`](https://www.mapillary.com/app/?pKey=284530233146985) |
