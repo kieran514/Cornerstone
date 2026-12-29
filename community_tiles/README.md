@@ -76,3 +76,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_fqpon1jyqz.cbin` | rsandu (Mapillary) | 31 March 2018 | [Mapillary `FQPON1jYqzAW1B`](https://www.mapillary.com/app/?pKey=284530233146985) |
 | `*.mly_i9loqdxepo.cbin` | mapeadora (Mapillary) | 03 May 2022 | [Mapillary `I9lOqdxEpoJKYP`](https://www.mapillary.com/app/?pKey=1156480861876017) |
 | `*.pmx_40108aa21c.cbin` | Robot8A (Panoramax) | 16 November 2024 | [Panoramax `40108aa2-1ce5-`](https://api.panoramax.xyz/#focus=pic&pic=7c1be900-2825-4dc1-b243-54d522515517) |
+| `*.mly_mj83owb4ve.cbin` | RyanBush (Mapillary) | 05 April 2026 | [Mapillary `Mj83oWB4VEe9LS`](https://www.mapillary.com/app/?pKey=1630263518027507) |
