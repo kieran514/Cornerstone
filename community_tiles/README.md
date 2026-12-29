@@ -59,3 +59,36 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.pmx_9ab51072c0.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `9ab51072-c018-`](https://api.panoramax.xyz/#focus=pic&pic=c988052d-007d-4922-b909-03e35cd117de) |
 | `*.pmx_6e43cc4607.cbin` | Robot8A (Panoramax) | 17 November 2024 | [Panoramax `6e43cc46-0717-`](https://api.panoramax.xyz/#focus=pic&pic=77e4e092-934d-4b9b-8dec-c14b0cc30513) |
 | `*.mly_f5o5ugxs8m.cbin` | yannick01 (Mapillary) | 22 September 2020 | [Mapillary `f5o5ugxs8mc9h7`](https://www.mapillary.com/app/?pKey=1644281855766567) |
+| `*.mly_jnzohwv022.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `jnzohwv0227jew`](https://www.mapillary.com/app/?pKey=257906256025528) |
+| `*.mly_77e1w1t0ga.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `77e1w1t0ga7025`](https://www.mapillary.com/app/?pKey=480421786407069) |
+| `*.mly_ehlp61yy8v.cbin` | adam2 (Mapillary) | 30 August 2018 | [Mapillary `ehlp61yy8vwxpw`](https://www.mapillary.com/app/?pKey=114508570686920) |
+| `*.mly_gnj7dc9yr5.cbin` | laye (Mapillary) | 07 August 2018 | [Mapillary `GNj7dc9yR5eDk9`](https://www.mapillary.com/app/?pKey=455930628805912) |
+| `*.mly_uvdpme3znx.cbin` | 4004 (Mapillary) | 09 June 2026 | [Mapillary `uvdpMe3zNX59rb`](https://www.mapillary.com/app/?pKey=929230299526918) |
+| `*.mly_1y7nhcfeqk.cbin` | laye (Mapillary) | 14 March 2019 | [Mapillary `1Y7nHcFEqkaqon`](https://www.mapillary.com/app/?pKey=2847651102114016) |
+| `*.mly_ntv3eaj3ug.cbin` | adam2 (Mapillary) | 21 August 2019 | [Mapillary `ntv3eaj3ugl35c`](https://www.mapillary.com/app/?pKey=1876307445866263) |
+| `*.mly_rqelsujwqb.cbin` | editid (Mapillary) | 25 April 2025 | [Mapillary `RQElSUJWqBZNFz`](https://www.mapillary.com/app/?pKey=2373575686354145) |
+| `*.mly_xupe2znj3i.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `xupe2znJ3iCKN1`](https://www.mapillary.com/app/?pKey=1060198796591719) |
+| `*.mly_78zpkrtqg2.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `78zpkRTqG2hcHj`](https://www.mapillary.com/app/?pKey=1112011814488481) |
+| `*.mly_ufgqqlekm6.cbin` | swinetown (Mapillary) | 26 June 2026 | [Mapillary `UFGQqleKM60dbh`](https://www.mapillary.com/app/?pKey=3084165321780459) |
+| `*.mly_osjk4soft2.cbin` | swinetown (Mapillary) | 26 June 2026 | [Mapillary `OsJK4SoFt2mTqU`](https://www.mapillary.com/app/?pKey=1704177987143274) |
+| `*.kv_1338255.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.mly_kmm0wgfwty.cbin` | james (Mapillary) | 24 April 2014 | [Mapillary `kMm0WGfWTYLIqT`](https://www.mapillary.com/app/?pKey=2409544739189012) |
+| `*.mly_fqpon1jyqz.cbin` | rsandu (Mapillary) | 31 March 2018 | [Mapillary `FQPON1jYqzAW1B`](https://www.mapillary.com/app/?pKey=284530233146985) |
+| `*.mly_i9loqdxepo.cbin` | mapeadora (Mapillary) | 03 May 2022 | [Mapillary `I9lOqdxEpoJKYP`](https://www.mapillary.com/app/?pKey=1156480861876017) |
+| `*.pmx_40108aa21c.cbin` | Robot8A (Panoramax) | 16 November 2024 | [Panoramax `40108aa2-1ce5-`](https://api.panoramax.xyz/#focus=pic&pic=7c1be900-2825-4dc1-b243-54d522515517) |
+| `*.mly_mj83owb4ve.cbin` | RyanBush (Mapillary) | 05 April 2026 | [Mapillary `Mj83oWB4VEe9LS`](https://www.mapillary.com/app/?pKey=1630263518027507) |
+| `*.mly_sdip2luu1s.cbin` | RyanBush (Mapillary) | 05 April 2026 | [Mapillary `SDip2luU1swC6v`](https://www.mapillary.com/app/?pKey=987763957049323) |
+| `*.pmx_4ec7b5799d.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `4ec7b579-9dc1-`](https://api.panoramax.xyz/#focus=pic&pic=b84052ca-bba9-4ba7-8474-42eab2794927) |
+| `*.pmx_5d2a769f5f.cbin` | Peter Bremer (Panoramax) | 05 July 2024 | [Panoramax `5d2a769f-5f6b-`](https://api.panoramax.xyz/#focus=pic&pic=3efad2fa-48b6-4658-9e1b-b98afb6f828c) |
+| `*.mly_yvs3t9hy7r.cbin` | jris (Mapillary) | 09 September 2019 | [Mapillary `yvs3t9hy7rkxau`](https://www.mapillary.com/app/?pKey=522485688774458) |
+| `*.mly_s2yc46v60k.cbin` | jris (Mapillary) | 09 September 2019 | [Mapillary `s2yc46v60klqef`](https://www.mapillary.com/app/?pKey=1409265762779918) |
+| `*.mly_ptnwozdl6c.cbin` | RyanBush (Mapillary) | 05 April 2026 | [Mapillary `PTnwOzDL6ciklg`](https://www.mapillary.com/app/?pKey=940578738939443) |
+| `*.mly_4fw6obx160.cbin` | wasd42 (Mapillary) | 20 June 2020 | [Mapillary `4fw6obx1609f8b`](https://www.mapillary.com/app/?pKey=854341965173322) |
+| `*.mly_io3skmvbfw.cbin` | RyanBush (Mapillary) | 03 April 2026 | [Mapillary `iO3skmvBFw2gLf`](https://www.mapillary.com/app/?pKey=1614423013099346) |
+| `*.pmx_c364bda212.cbin` | Peter Bremer (Panoramax) | 02 July 2024 | [Panoramax `c364bda2-129b-`](https://api.panoramax.xyz/#focus=pic&pic=28e835e4-c599-404b-8eec-6efde1f72376) |
+| `*.mly_mufifihi99.cbin` | jris (Mapillary) | 07 September 2019 | [Mapillary `mufifihi99svje`](https://www.mapillary.com/app/?pKey=295606012230132) |
+| `*.mly_wgpbvj6od1.cbin` | erias (Mapillary) | 28 July 2022 | [Mapillary `wgpBVj6oD1KAm9`](https://www.mapillary.com/app/?pKey=1039493340035745) |
+| `*.mly_qbh2egj6vl.cbin` | erias (Mapillary) | 28 July 2022 | [Mapillary `qBH2eGj6vLEkrM`](https://www.mapillary.com/app/?pKey=1031965187761012) |
+| `*.mly_s76ievzu1z.cbin` | erias (Mapillary) | 28 July 2022 | [Mapillary `S76iEVZu1zF5rf`](https://www.mapillary.com/app/?pKey=1280386389209578) |
+| `*.mly_v5yr2dtrpa.cbin` | wasd42 (Mapillary) | 12 November 2025 | [Mapillary `V5Yr2DTRPAG68e`](https://www.mapillary.com/app/?pKey=858468296743265) |
+| `*.mly_yqtgdzj8t0.cbin` | RyanBush (Mapillary) | 03 April 2026 | [Mapillary `YqtGdZJ8T03ShI`](https://www.mapillary.com/app/?pKey=1653665708999502) |
