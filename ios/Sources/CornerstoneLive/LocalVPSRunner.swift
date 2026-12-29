@@ -28,6 +28,7 @@ final class LocalVPSRunner {
     private let maxTileBytes = 5_242_880  // 5 MB hard cap per downloaded tile for safety
     private var activeAreaKey: [String] = []
     private var activeArea: LocalArea?
+    private let rigCache = RigCache(maxFrames: 5, maxAgeSec: 25.0)
     private var dinoModel: MLModel?
     private var alikedLandModel: MLModel?
     private var alikedPortModel: MLModel?
@@ -350,8 +351,63 @@ final class LocalVPSRunner {
         return pairs
     }
 
+    /// Clear the 5-frame ARKit rigid-rig match cache (call on session start/stop/interruption).
+    func resetRigCache() {
+        rigCache.reset()
+    }
+
+    /// Ultra-fast (<0.2 ms) center-crop Y-plane sharpness score for zero-retain Lucky Imaging on live ARFrames.
+    /// Returns (sharpness, meanLuma01) without allocating or retaining the CVPixelBuffer.
+    static func frameSharpnessAndLuma(_ buffer: CVPixelBuffer) -> (sharpness: Double, luma: Double) {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return (0, 0.5) }
+        let w = CVPixelBufferGetWidthOfPlane(buffer, 0)
+        let h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        let bpr = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        guard w >= 64, h >= 64 else { return (0, 0.5) }
+        let ptr = base.assumingMemoryBound(to: UInt8.self)
+        let x0 = w / 6, x1 = (w * 5) / 6
+        let y0 = h / 6, y1 = (h * 5) / 6
+        let stepX = max(2, (x1 - x0) / 32)
+        let stepY = max(2, (y1 - y0) / 32)
+        var gradSum: Double = 0
+        var lumaSum: Double = 0
+        var count: Double = 0
+        var y = y0 + stepY
+        while y < y1 - stepY {
+            let row = y * bpr
+            let rowPrev = (y - stepY) * bpr
+            let rowNext = (y + stepY) * bpr
+            var x = x0 + stepX
+            while x < x1 - stepX {
+                let c = Double(ptr[row + x])
+                let gx = Double(ptr[row + x + stepX]) - Double(ptr[row + x - stepX])
+                let gy = Double(ptr[rowNext + x]) - Double(ptr[rowPrev + x])
+                gradSum += gx * gx + gy * gy
+                lumaSum += c
+                count += 1
+                x += stepX
+            }
+            y += stepY
+        }
+        guard count > 0 else { return (0, 0.5) }
+        return (gradSum / count, (lumaSum / count) / 255.0)
+    }
+
     /// Run full on-device localization for one upright CIImage (portrait or landscape). Returns MatchResult + elapsed ms.
-    func localize(uprightImage: CIImage, fovDeg: Double, gCam: [Double], lat: Double, lon: Double) async -> (LocalArea.MatchResult?, Double, String) {
+    func localize(
+        uprightImage: CIImage,
+        fovDeg: Double,
+        gCam: [Double],
+        lat: Double,
+        lon: Double,
+        gpsAccuracyM: Double = 10.0,
+        compassYawDeg: Double? = nil,
+        vioPred: (lat: Double, lon: Double, yawDeg: Double)? = nil,
+        vioPose: [Double]? = nil,
+        timestamp: Double = 0.0
+    ) async -> (LocalArea.MatchResult?, Double, String) {
         let t0 = Date()
         guard let (dino, alLand, alPort, lightGlue) = await ensureModelsLoaded() else {
             return (nil, 0, "Add DINOv2Look, ALIKEDLocal* & LightGlueALIKED .mlpackage (run tools/export_coreml_vps.py)")
@@ -428,6 +484,12 @@ final class LocalVPSRunner {
             fx: f, fy: f, cx: cx, cy: cy,
             gCam: gCam, gpsLat: lat, gpsLon: lon, codebook: cb,
             imageWidth: Double(W), imageHeight: Double(H),
+            gpsAccuracyM: gpsAccuracyM,
+            compassYawDeg: compassYawDeg,
+            vioPred: vioPred,
+            vioPose: vioPose,
+            timestamp: timestamp,
+            rigCache: rigCache,
             pairMatcher: lgMatcher
         )
         let ms = Date().timeIntervalSince(t0) * 1000.0

@@ -32,6 +32,8 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private let location = CLLocationManager(), fusion = Fusion(), ci = CIContext(), work = DispatchQueue(label: "photo", qos: .userInitiated)
     private var localVPS: LocalVPSRunner?
     private var pose: Vio?, lastSentPose: Vio?, gpsRelaxed = false, busy = false, began = 0.0, newest = 0.0, lastPhoto = 0.0, lastDrawn = 0.0, name = "", server = "", keep = true, run = 0, turning = 0.0, before: (t: Double, yaw: Double)?
+    private var compassYaw: Double?, compassAt: Double = 0.0
+    private var sharpHistory: [(t: Double, score: Double)] = [], lastSharpSample: Double = 0.0, luckyDeadline: Double? = nil
 
     override init() { super.init(); session.delegate = self; location.delegate = self; location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone }
 
@@ -62,13 +64,14 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private func begin(_ server: String, _ keep: Bool) {
         self.server = server; self.keep = keep; before = nil; turning = 0; let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd-HH-mm-ss"; name = "app-" + f.string(from: Date())
         path = []; gpsPath = []; marks = []; corners = 0; gpsOff = nil; sure = 0; asked = 0; busy = false; pose = nil; lastSentPose = nil; gpsRelaxed = false; run += 1; fusion.clear()
+        compassYaw = nil; compassAt = 0; sharpHistory.removeAll(); lastSharpSample = 0; luckyDeadline = nil; localVPS?.resetRigCache()
         location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone
-        location.requestWhenInUseAuthorization(); location.startUpdatingLocation(); awake(true)
+        location.requestWhenInUseAuthorization(); location.startUpdatingLocation(); if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }; awake(true)
         let c = ARWorldTrackingConfiguration(); c.worldAlignment = .gravity; c.planeDetection = []; if let f = ARWorldTrackingConfiguration.supportedVideoFormats.filter({ $0.imageResolution.width == 1920 && $0.imageResolution.height == 1440 }).min(by: { $0.framesPerSecond < $1.framesPerSecond }) { c.videoFormat = f }  // 4:3 uses the full sensor height (~15-20% wider portrait FOV in both live and recording modes)
         session.run(c, options: [.resetTracking, .removeExistingAnchors]); began = ProcessInfo.processInfo.systemUptime; on = true; note = "Walk on, the camera facing along the street"
     }
 
-    func stop() { on = false; session.pause(); location.stopUpdatingLocation(); awake(false); source = "Stopped"; if let r = recorder { recorder = nil; note = r.failure.map { "Recording stopped: " + $0 } ?? ""; r.finish { NotificationCenter.default.post(name: .recorded, object: nil) } } }
+    func stop() { on = false; session.pause(); location.stopUpdatingLocation(); location.stopUpdatingHeading(); localVPS?.resetRigCache(); luckyDeadline = nil; awake(false); source = "Stopped"; if let r = recorder { recorder = nil; note = r.failure.map { "Recording stopped: " + $0 } ?? ""; r.finish { NotificationCenter.default.post(name: .recorded, object: nil) } } }
 
     private func awake(_ yes: Bool) { DispatchQueue.main.async { Awake.live = yes } }
 
@@ -89,12 +92,38 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         let level = abs(z.y) < 0.55, sharp = smooth  // skip steep pitch > 33 deg where localization degrades
         let moved = lastSentPose.map { hypot(v.a - $0.a, v.b - $0.b) } ?? .infinity
         let locked = source.hasPrefix("VPS")
-        if !busy, level, sharp, Cadence.due(locked: locked, dt: frame.timestamp - lastPhoto, moved: moved), let g = gps, -g.timestamp.timeIntervalSinceNow < 30 { lastPhoto = frame.timestamp; lastSentPose = v; busy = true; photo(frame, v, g) }
+        if !busy, level, sharp, let g = gps, -g.timestamp.timeIntervalSinceNow < 30 {
+            // Zero-retain Lucky Imaging: track scalar Y-plane sharpness at ~12 Hz (never retains ARFrame/CVPixelBuffer).
+            // When dark, waits up to 0.35 s to fire on a sharp frame (>= 90% of recent peak) instead of a mid-step blur!
+            var curLuma = 0.5
+            var curSharp = 0.0
+            if localVPS != nil, frame.timestamp - lastSharpSample >= 0.08 {
+                lastSharpSample = frame.timestamp
+                let m = LocalVPSRunner.frameSharpnessAndLuma(frame.capturedImage)
+                curSharp = m.sharpness; curLuma = m.luma
+                sharpHistory.append((frame.timestamp, curSharp))
+                sharpHistory.removeAll { frame.timestamp - $0.t > 0.45 }
+            }
+            let due = Cadence.due(locked: locked, dt: frame.timestamp - lastPhoto, moved: moved)
+            if due || luckyDeadline != nil {
+                var fireNow = true
+                if localVPS != nil, curLuma < (75.0 / 255.0) {
+                    if luckyDeadline == nil { luckyDeadline = frame.timestamp + 0.35 }
+                    let peak = sharpHistory.map(\.score).max() ?? 0
+                    let isSharpEnough = peak <= 0 || curSharp >= peak * 0.90
+                    let timedOut = frame.timestamp >= (luckyDeadline ?? 0)
+                    fireNow = isSharpEnough || timedOut
+                }
+                if fireNow {
+                    luckyDeadline = nil; lastPhoto = frame.timestamp; lastSentPose = v; busy = true; photo(frame, v, g)
+                }
+            }
+        }
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) { note = "Camera: " + error.localizedDescription; stop() }
     func sessionWasInterrupted(_ session: ARSession) { if recorder != nil { stop(); note = "Recording saved. It stopped because the app left the screen." } }  // ARKit starts from zero afterwards: better a new recording
-    func sessionInterruptionEnded(_ session: ARSession) { if on { run += 1; pose = nil; lastSentPose = nil; gpsRelaxed = false; busy = false; fusion.reset(); location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone; session.run(session.configuration!, options: [.resetTracking, .removeExistingAnchors]); began = ProcessInfo.processInfo.systemUptime } }
+    func sessionInterruptionEnded(_ session: ARSession) { if on { run += 1; pose = nil; lastSentPose = nil; gpsRelaxed = false; busy = false; luckyDeadline = nil; sharpHistory.removeAll(); localVPS?.resetRigCache(); fusion.reset(); location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone; session.run(session.configuration!, options: [.resetTracking, .removeExistingAnchors]); began = ProcessInfo.processInfo.systemUptime } }
 
     private func show() {
         guard let a = fusion.now(), let o = fusion.origin else { source = Fusion.Source.none.rawValue; return }
@@ -105,11 +134,36 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         if a.source != .gps, path.last.map({ CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: CLLocation(latitude: w.lat, longitude: w.lon)) > 0.5 }) ?? true { path.append(c); Trail.thin(&path) }
     }
 
+    /// Exact 4x4 row-major camera-to-ARKit-world matrix for the upright OpenCV RDF photo frame (consistent with `turned.camera`).
+    private static func uprightVioPose(_ T: simd_float4x4, _ turned: Turned) -> [Double] {
+        let c0 = turned.camera([1, 0, 0]), c1 = turned.camera([0, 1, 0]), c2 = turned.camera([0, 0, 1])
+        let w0 = T * SIMD4<Float>(c0[0], c0[1], c0[2], 0)
+        let w1 = T * SIMD4<Float>(c1[0], c1[1], c1[2], 0)
+        let w2 = T * SIMD4<Float>(c2[0], c2[1], c2[2], 0)
+        let wt = T.columns.3
+        return [
+            Double(w0.x), Double(w1.x), Double(w2.x), Double(wt.x),
+            Double(w0.y), Double(w1.y), Double(w2.y), Double(wt.y),
+            Double(w0.z), Double(w1.z), Double(w2.z), Double(wt.z),
+            0, 0, 0, 1,
+        ]
+    }
+
     // The photo is turned upright, as the map's photos are. ARKit gives it sideways when the phone is held upright.
     private func photo(_ frame: ARFrame, _ v: Vio, _ g: CLLocation) {
         let T = frame.camera.transform, turned = upright(T), side = turned.sideways
         let buffer = frame.capturedImage, K = frame.camera.intrinsics, size = frame.camera.imageResolution, across = side ? 2 * atan(Double(size.height) / 2 / Double(K.columns.1.y)) : 2 * atan(Double(size.width) / 2 / Double(K.columns.0.x))
-        let from: CLLocationCoordinate2D = { if let a = fusion.now(), let o = fusion.origin { let w = o.world(a.p); return .init(latitude: w.lat, longitude: w.lon) }; return g.coordinate }()
+        let fusedNow = fusion.now()
+        let from: CLLocationCoordinate2D = { if let a = fusedNow, let o = fusion.origin { let w = o.world(a.p); return .init(latitude: w.lat, longitude: w.lon) }; return g.coordinate }()
+        let vioPred: (lat: Double, lon: Double, yawDeg: Double)? = {
+            guard let a = fusedNow, a.source == .vps, a.sinceFix < 60, let o = fusion.origin, let y = a.yaw else { return nil }
+            let w = o.world(a.p)
+            var deg = y * 180.0 / .pi
+            if deg < 0 { deg += 360.0 }
+            return (w.lat, w.lon, deg)
+        }()
+        let freshCompass: Double? = (Date().timeIntervalSince1970 - compassAt < 5.0) ? compassYaw : nil
+        let vioPose = Self.uprightVioPose(T, turned)
         let pitch = Double(asin(max(-1, min(1, -T.columns.2.y)))) * 180 / .pi
         let roll = Double(atan2(T.columns.0.y, T.columns.1.y)) * 180 / .pi
         let upCam = turned.uprightVec([T.columns.0.y, T.columns.1.y, T.columns.2.y]).map { Double($0) }
@@ -117,8 +171,15 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         if let local = self.localVPS {
             let uprightImg = CIImage(cvPixelBuffer: buffer).oriented(CGImagePropertyOrientation(rawValue: turned.rawValue)!)
             let fovDeg = across * 180.0 / .pi
+            let gpsAcc = max(5.0, g.horizontalAccuracy)
+            let ts = frame.timestamp
             Task.detached(priority: .userInitiated) { [weak self] in
-                let (res, ms, msg) = await local.localize(uprightImage: uprightImg, fovDeg: fovDeg, gCam: upCam, lat: from.latitude, lon: from.longitude)
+                let (res, ms, msg) = await local.localize(
+                    uprightImage: uprightImg, fovDeg: fovDeg, gCam: upCam,
+                    lat: from.latitude, lon: from.longitude,
+                    gpsAccuracyM: gpsAcc, compassYawDeg: freshCompass,
+                    vioPred: vioPred, vioPose: vioPose, timestamp: ts
+                )
                 await MainActor.run { [weak self] in
                     guard let self, mine == self.run, self.on else { return }
                     self.busy = false
@@ -176,6 +237,11 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             }
         }
     }
+    func locationManager(_ m: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        guard on, newHeading.headingAccuracy > 0, newHeading.headingAccuracy < 35 else { return }
+        let h = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        if h >= 0 { compassYaw = h; compassAt = Date().timeIntervalSince1970 }
+    }
     func locationManager(_ m: CLLocationManager, didFailWithError error: Error) { if m.authorizationStatus == .notDetermined || (error as? CLError)?.code == .locationUnknown { return }; note = (error as? CLError)?.code == .denied ? "Allow location for Cornerstone in Settings" : "GPS: " + error.localizedDescription }  // asked before "Allow" was tapped, or no fix yet: it goes on by itself
-    func locationManagerDidChangeAuthorization(_ m: CLLocationManager) { if m.authorizationStatus == .denied { note = "Allow location for Cornerstone in Settings" } else if on { m.startUpdatingLocation() } }
+    func locationManagerDidChangeAuthorization(_ m: CLLocationManager) { if m.authorizationStatus == .denied { note = "Allow location for Cornerstone in Settings" } else if on { m.startUpdatingLocation(); if CLLocationManager.headingAvailable() { m.startUpdatingHeading() } } }
 }
