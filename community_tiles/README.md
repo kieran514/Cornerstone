@@ -80,3 +80,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_sdip2luu1s.cbin` | RyanBush (Mapillary) | 05 April 2026 | [Mapillary `SDip2luU1swC6v`](https://www.mapillary.com/app/?pKey=987763957049323) |
 | `*.pmx_4ec7b5799d.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `4ec7b579-9dc1-`](https://api.panoramax.xyz/#focus=pic&pic=b84052ca-bba9-4ba7-8474-42eab2794927) |
 | `*.pmx_5d2a769f5f.cbin` | Peter Bremer (Panoramax) | 05 July 2024 | [Panoramax `5d2a769f-5f6b-`](https://api.panoramax.xyz/#focus=pic&pic=3efad2fa-48b6-4658-9e1b-b98afb6f828c) |
+| `*.mly_yvs3t9hy7r.cbin` | jris (Mapillary) | 09 September 2019 | [Mapillary `yvs3t9hy7rkxau`](https://www.mapillary.com/app/?pKey=522485688774458) |
