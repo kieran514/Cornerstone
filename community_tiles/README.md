@@ -100,3 +100,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_f3oa2wp5_s2.cbin` | adam2 (Mapillary) | 28 April 2017 | [Mapillary `F3OA2wp5jDNEZB`](https://www.mapillary.com/app/?pKey=775779483306082) |
 | `*.mly_rqelsujw_s0.cbin` | editid (Mapillary) | 25 April 2025 | [Mapillary `RQElSUJWqBZNFz`](https://www.mapillary.com/app/?pKey=1316705802738685) |
 | `*.mly_9ottcqmc_s0.cbin` | adam2 (Mapillary) | 27 June 2017 | [Mapillary `9ottcqmczuonii`](https://www.mapillary.com/app/?pKey=168801158469017) |
+| `*.mly_7gjv32cs_s0.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `7gjv32cs3tv9pn`](https://www.mapillary.com/app/?pKey=491279132075780) |
