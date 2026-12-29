@@ -397,11 +397,12 @@ def infer_chunk(
             v["is_metric_scale"] = torch.tensor([True], dtype=torch.bool)
         views.append(v)
 
+    _amp_str = "bf16" if (torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8) else "fp16"
     preds = model.infer(
         views,
         memory_efficient_inference=True,
         use_amp=True,
-        amp_dtype="bf16",
+        amp_dtype=_amp_str,
         apply_mask=False,
         mask_edges=False,
     )
@@ -774,13 +775,15 @@ def export_video_chunks(
 
 
 def fit_12gb(model: MapAnything) -> MapAnything:
-    """Hold the weights in bf16, so the network fits a 12 GB card.
+    """Hold the weights in bf16 on Ampere+ (sm_80+) so the network fits a 12 GB card.
 
-    Released MapAnything expects fp32 weights. It turns autocast off around the ray, depth and pose encoders and the
-    output heads, so fp32 inputs would meet bf16 weights there. Cast what goes into those modules. The adaptors after the
-    heads have no weights: they and the geometry that follows run in fp32.
+    On Turing / Tesla T4 (sm_75, 15+ GB VRAM), keep fp32 weights and rely on fp16 autocast inside
+    `model.infer(...)`: casting DPT/ray heads to fp16 overflows >65504 and causes singular intrinsics.
     """
-    model = model.to(device="cuda", dtype=torch.bfloat16).eval()
+    if not (torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8):
+        return model.to(device="cuda").eval()
+    low_dtype = torch.bfloat16
+    model = model.to(device="cuda", dtype=low_dtype).eval()
 
     def cast(x, dtype):
         if isinstance(x, torch.Tensor):
@@ -796,7 +799,7 @@ def fit_12gb(model: MapAnything) -> MapAnything:
 
     for name, module in model.named_children():
         if name not in ("encoder", "info_sharing"):  # autocast is on for these two
-            cast_inputs(module, torch.float32 if next(module.parameters(), None) is None else torch.bfloat16)
+            cast_inputs(module, torch.float32 if next(module.parameters(), None) is None else low_dtype)
 
     # these write fp32 rays and depths into a tensor of the image features' type
     rays, depths = model._encode_and_fuse_ray_dirs, model._encode_and_fuse_depths

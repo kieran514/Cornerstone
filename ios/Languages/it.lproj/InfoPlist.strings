@@ -1,0 +1,3 @@
+/* Made by tools/strings.py from ios/strings.json. Do not edit. */
+NSCameraUsageDescription = "La fotocamera trova la tua posizione sulle strade mappate. Le foto non lasciano mai il telefono.";
+NSLocationWhenInUseUsageDescription = "La tua posizione accende i quadrati che percorri e sceglie la parte giusta della mappa.";

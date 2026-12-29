@@ -85,7 +85,8 @@ class Tracker(Navigator):
     def encoded(self, j):
         if j not in self.keep:
             d = self.photos[int(j)]
-            with torch.no_grad(), torch.autocast("cuda", torch.bfloat16):
+            _dt = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+            with torch.no_grad(), torch.autocast("cuda", _dt):
                 bev, valid = encode(self.model, {j: (d["image"].half(), d["camera"]._data)}, [j])
             self.keep[j] = bev.half().cpu(), valid.cpu()
         bev, valid = self.keep[j]
@@ -95,7 +96,8 @@ class Tracker(Navigator):
         reach = torch.quantile(p[:2, :: max(p.shape[1] // 100_000, 1)].abs().max(0).values, 0.995).item() + 10
         half = 64 if reach < 64 else 96 if reach < 96 else 140
         raster, canvas = get_tile(self.data, center, half)
-        with torch.no_grad(), torch.autocast("cuda", torch.bfloat16):
+        _dt = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+        with torch.no_grad(), torch.autocast("cuda", _dt):
             lp = self.model(*self.encoded(j), raster[None].cuda())[0]
         lp = lp.float() / T
         P = torch.exp(lp - lp.flatten().double().logsumexp(0).float()) * lp.numel()

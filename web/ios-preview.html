@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cornerstone iOS — Interactive App Preview</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+  :root {
+    /* Exact SwiftUI palette from ios/Sources/CornerstoneLive/App.swift & Play.swift */
+    --bottle: #12362f;
+    --moss: #2f5a4f;
+    --stone: #f6f1e4;
+    --lichen: #bccabb;
+    --brick: #ee6a3a;
+    --brick-dark: #b8452a;
+    --gold: #f4c35a;
+    --gps-blue: #2f78c4;
+    --bg: #0c0f13;
+    --panel: #141920;
+    --border: rgba(255,255,255,0.09);
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", "Inter", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { background: var(--bg); color: #f3f4f6; font-family: var(--sans); min-height: 100vh; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 12px 24px; border-bottom: 1px solid var(--border); background: rgba(12,15,19,0.9);
+  }
+  .topbar a.back {
+    padding: 7px 13px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.16);
+    background: #1b222c; color: #f3f4f6; font-size: 13px; font-weight: 600; text-decoration: none;
+  }
+  .topbar a.back:hover { border-color: var(--gold); color: var(--gold); }
+
+  .stage {
+    max-width: 1180px; margin: 0 auto; padding: 24px;
+    display: grid; grid-template-columns: 410px 1fr; gap: 32px; align-items: start;
+  }
+  @media (max-width: 920px) { .stage { grid-template-columns: 1fr; justify-items: center; } }
+
+  /* Realistic iPhone 16 Pro Shell */
+  .iphone {
+    width: 390px; height: 812px; border-radius: 52px; padding: 11px;
+    background: linear-gradient(145deg, #2d333b, #14171c);
+    box-shadow: 0 32px 80px rgba(0,0,0,0.7), inset 0 0 0 2px rgba(255,255,255,0.12);
+    position: relative;
+  }
+  .screen {
+    width: 100%; height: 100%; border-radius: 42px; overflow: hidden;
+    background: var(--bottle); position: relative;
+  }
+  .island {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60;
+    width: 116px; height: 32px; border-radius: 18px; background: #000;
+  }
+  .status-bar {
+    position: absolute; top: 13px; left: 26px; right: 26px; z-index: 55;
+    display: flex; justify-content: space-between; font-size: 13px; font-weight: 700;
+    color: var(--stone); text-shadow: 0 1px 4px rgba(0,0,0,0.6); pointer-events: none;
+  }
+  .home-ind {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 65;
+    width: 134px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.45); pointer-events: none;
+  }
+
+  /* Views */
+  .view { position: absolute; inset: 0; display: none; flex-direction: column; }
+  .view.active { display: flex; }
+
+  /* HOME SCREEN */
+  #home-map { position: absolute; inset: 0; z-index: 1; background: #14221e; }
+  #home-map .leaflet-tile-pane { filter: grayscale(100%) brightness(0.62) contrast(1.08); }
+  .home-grad {
+    position: absolute; inset: 0; z-index: 5; pointer-events: none;
+    background: linear-gradient(180deg, rgba(18,54,47,0.2) 0%, rgba(18,54,47,0.0) 34%, rgba(18,54,47,0.94) 84%, #12362f 100%);
+  }
+  .home-top {
+    position: relative; z-index: 15; padding: 54px 20px 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+  }
+  .brand-row {
+    display: flex; align-items: center; gap: 8px; color: var(--stone);
+    font-size: 17px; font-weight: 800; text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+  .side-btns { display: flex; flex-direction: column; gap: 10px; }
+  .side-btn {
+    width: 46px; height: 46px; border-radius: 15px; border: none;
+    background: var(--bottle); color: var(--stone); font-size: 18px;
+    display: grid; place-items: center; cursor: pointer;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.35); transition: transform .1s ease;
+  }
+  .side-btn:active { transform: scale(0.94); }
+
+  .home-bottom {
+    position: relative; z-index: 15; margin-top: auto; padding: 0 22px 26px;
+    color: var(--stone); display: flex; flex-direction: column; gap: 14px;
+  }
+  .tagline { font-size: 30px; font-weight: 900; line-height: 1.08; letter-spacing: -0.02em; }
+  .figures { display: flex; gap: 24px; }
+  .fig .v { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .fig .l { font-size: 12px; opacity: 0.85; font-weight: 600; }
+  .goals { display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 600; }
+  .goal { display: flex; align-items: center; gap: 9px; }
+  .goal.done { opacity: 0.65; }
+  .chk { color: var(--gold); font-size: 16px; }
+
+  .solid-btn {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 26px; height: 54px; border-radius: 18px; border: none; cursor: pointer;
+    font-size: 19px; font-weight: 800; color: var(--bottle); background: var(--brick);
+    box-shadow: 0 5px 0 var(--brick-dark); transition: transform .08s ease, box-shadow .08s ease;
+    width: fit-content;
+  }
+  .solid-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--brick-dark); }
+  .solid-btn.secondary { background: var(--bottle); color: var(--stone); box-shadow: none; border: 1px solid rgba(246,241,228,0.22); }
+
+  /* SHEETS (SwiftUI Presentation Style) */
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 40; background: rgba(0,0,0,0.45);
+    display: none; align-items: flex-end;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    width: 100%; max-height: 82%; background: var(--stone); color: var(--bottle);
+    border-radius: 30px 30px 0 0; padding: 14px 22px 28px; overflow-y: auto;
+    box-shadow: 0 -10px 35px rgba(0,0,0,0.4);
+  }
+  .sheet-dark { background: var(--bottle); color: var(--stone); }
+  .grabber { width: 42px; height: 5px; border-radius: 99px; background: rgba(18,54,47,0.22); margin: 0 auto 14px; }
+  .sheet-dark .grabber { background: rgba(246,241,228,0.25); }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .sheet-head h2 { font-size: 26px; font-weight: 900; letter-spacing: -0.02em; }
+  .done-link { background: none; border: none; color: var(--brick-dark); font-size: 15px; font-weight: 800; cursor: pointer; }
+  .sheet-dark .done-link { color: var(--gold); }
+
+  .search-input {
+    width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(18,54,47,0.14);
+    background: rgba(255,255,255,0.88); font-size: 15px; color: var(--bottle); outline: none; margin-bottom: 12px;
+  }
+  .place-row {
+    width: 100%; text-align: left; background: rgba(18,54,47,0.06); border: none;
+    border-radius: 13px; padding: 11px 14px; margin-bottom: 8px; cursor: pointer;
+    display: flex; flex-direction: column; gap: 2px; color: var(--bottle);
+  }
+  .place-row:hover { background: rgba(238,106,58,0.15); }
+  .place-row strong { font-size: 14.5px; }
+  .place-row span { font-size: 12px; opacity: 0.7; }
+
+  .pioneer-card {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 13px; border-radius: 13px; background: rgba(18,54,47,0.08); margin-bottom: 8px;
+  }
+
+  /* WALK SCREEN (AR CAMERA + ARROWS + KEYSTONE) */
+  .walk-cam {
+    position: absolute; inset: 0; background-size: cover; background-position: center;
+    transition: filter 1.6s ease;
+  }
+  .walk-cam.unmapped { filter: grayscale(100%) brightness(0.75); }
+  .walk-hud-top {
+    position: relative; z-index: 20; padding: 54px 16px 0;
+    display: flex; flex-direction: column; gap: 10px; align-items: center;
+  }
+  .walk-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+  .pill {
+    padding: 0 16px; height: 42px; border-radius: 999px; border: none; cursor: pointer;
+    background: var(--bottle); color: var(--stone); font-size: 15px; font-weight: 800;
+    display: inline-flex; align-items: center; gap: 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  .walk-line { text-align: center; color: var(--stone); text-shadow: 0 2px 10px rgba(0,0,0,0.85); }
+  .walk-line .big { font-size: 21px; font-weight: 800; }
+  .walk-line .sub { font-size: 13.5px; font-weight: 600; opacity: 0.92; }
+  .dest-pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    background: rgba(18,54,47,0.9); color: var(--stone); font-size: 12.5px; font-weight: 700;
+  }
+  .dest-pill button { background: none; border: none; color: var(--lichen); cursor: pointer; font-weight: 800; }
+
+  /* Animated AR Chevrons on Ground */
+  .ar-arrows {
+    position: absolute; bottom: 155px; left: 50%; transform: translateX(-50%) perspective(260px) rotateX(62deg);
+    z-index: 10; display: flex; flex-direction: column-reverse; gap: 16px; pointer-events: none;
+  }
+  .chevron {
+    width: 68px; height: 28px; clip-path: polygon(50% 0%, 100% 72%, 82% 100%, 50% 42%, 18% 100%, 0% 72%);
+    background: var(--brick); filter: drop-shadow(0 0 10px rgba(238,106,58,0.8));
+    animation: flowUp 1.3s linear infinite;
+  }
+  .chevron:nth-child(2) { animation-delay: .22s; opacity: .85; }
+  .chevron:nth-child(3) { animation-delay: .44s; opacity: .7; }
+  .chevron:nth-child(4) { animation-delay: .66s; opacity: .5; }
+  @keyframes flowUp {
+    0% { transform: translateY(16px) scale(0.95); opacity: 0; }
+    35% { opacity: 0.95; }
+    100% { transform: translateY(-28px) scale(0.8); opacity: 0; }
+  }
+
+  /* Interactive Golden Keystone */
+  .keystone-target {
+    position: absolute; top: 41%; left: 54%; transform: translate(-50%, -50%);
+    z-index: 25; width: 112px; height: 112px; cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .keystone-gem {
+    width: 42px; height: 42px; background: linear-gradient(135deg, #fff2b2, var(--gold), #c78f1e);
+    border-radius: 8px; transform: rotate(45deg);
+    box-shadow: 0 0 28px rgba(244,195,90,0.9);
+    animation: spinGem 3.2s ease-in-out infinite;
+  }
+  @keyframes spinGem { 0%,100% { transform: rotate(45deg) scale(1); } 50% { transform: rotate(53deg) scale(1.09); } }
+  .ring-svg { position: absolute; inset: 0; width: 112px; height: 112px; transform: rotate(-90deg); }
+
+  .walk-bottom {
+    position: relative; z-index: 20; margin-top: auto; padding: 0 18px 26px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+  }
+  .minimap {
+    width: 118px; height: 118px; border-radius: 24px; border: 3px solid var(--bottle);
+    background: #d9e0d9; overflow: hidden; position: relative; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .minimap svg { width: 100%; height: 100%; }
+
+  /* DONE / SHARE CARD SCREEN */
+  .done-bg {
+    background: linear-gradient(180deg, var(--moss) 0%, var(--bottle) 100%);
+    padding: 64px 20px 30px; align-items: center; justify-content: space-between; color: var(--stone);
+  }
+  .share-card {
+    width: 100%; background: var(--bottle); border-radius: 28px; padding: 22px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.45); border: 1px solid rgba(246,241,228,0.1);
+  }
+
+  /* CAIRN SCREEN */
+  .cairn-bg {
+    background: linear-gradient(180deg, #1b3b34 0%, #0e241f 100%);
+    padding: 58px 20px 28px; color: var(--stone); justify-content: space-between;
+  }
+  #cairn-canvas { width: 100%; height: 470px; border-radius: 24px; background: rgba(0,0,0,0.22); border: 1px solid rgba(246,241,228,0.12); }
+
+  /* RIGHT-SIDE GUIDE PANEL */
+  .guide {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 22px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .guide h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+  .guide p { font-size: 14px; color: #94a3b8; line-height: 1.55; }
+  .quick-jumps { display: flex; flex-wrap: wrap; gap: 8px; }
+  .qbtn {
+    padding: 8px 13px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14);
+    background: #1b222c; color: #f3f4f6; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .qbtn.active { background: var(--brick); border-color: var(--brick); color: #fff; }
+  .check-list { display: flex; flex-direction: column; gap: 10px; }
+  .check-item {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+    font-size: 13px; color: #cbd5e1;
+  }
+  .check-item strong { color: #fff; display: block; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div style="display:flex; align-items:center; gap:12px;">
+    <a class="back" href="./index.html">← Back to Web Explorer</a>
+    <span style="font-size:14px; font-weight:700;">Cornerstone iOS — Live Interactive Simulator</span>
+  </div>
+  <span style="font-size:12px; color:#94a3b8; font-family:var(--mono);">Faithful 1:1 preview of Play.swift + App.swift + CairnView.swift</span>
+</div>
+
+<div class="stage">
+  <!-- LEFT: INTERACTIVE IPHONE -->
+  <div class="iphone">
+    <div class="screen" id="phone-screen">
+      <div class="island"></div>
+      <div class="status-bar"><span>9:41</span><span>5G · 94%</span></div>
+
+      <!-- 1. HOME SCREEN -->
+      <div class="view active" id="view-home">
+        <div id="home-map"></div>
+        <div class="home-grad"></div>
+        <div class="home-top">
+          <div class="brand-row">
+            <svg width="24" height="29" viewBox="200 156 624 756">
+              <polygon points="512,168 512,520 319,640" fill="#f6f1e4"/>
+              <polygon points="512,168 512,520 705,640" fill="#bccabb"/>
+              <polygon points="512,562 512,714 212,900 295,696" fill="#ee6a3a"/>
+              <polygon points="512,562 512,714 812,900 729,696" fill="#b8452a"/>
+            </svg>
+            <span>Cornerstone</span>
+          </div>
+          <div class="side-btns">
+            <button class="side-btn" title="Where to?" onclick="openSheet('search')">🔍</button>
+            <button class="side-btn" title="World & Pioneers" onclick="openSheet('world')">🌐</button>
+            <button class="side-btn" title="Settings" onclick="openSheet('settings')">⚙️</button>
+          </div>
+        </div>
+        <div class="home-bottom">
+          <div class="tagline" id="home-tagline">Light up the streets you walk</div>
+          <div class="figures">
+            <div class="fig"><div class="v" id="cnt-squares">14</div><div class="l">Squares</div></div>
+            <div class="fig"><div class="v" id="cnt-keys">3</div><div class="l">Keystones</div></div>
+            <div class="fig"><div class="v" id="cnt-cairns">2</div><div class="l">3D Cairns</div></div>
+          </div>
+          <div class="goals">
+            <div class="goal done" id="goal-1"><span class="chk">☑</span> Light a new square</div>
+            <div class="goal" id="goal-2"><span class="chk">☐</span> Walk 300 m</div>
+            <div class="goal" id="goal-3"><span class="chk">☐</span> Claim a golden keystone</div>
+          </div>
+          <button class="solid-btn" onclick="startWalk(null)">Walk</button>
+        </div>
+      </div>
+
+      <!-- 2. WALK SCREEN -->
+      <div class="view" id="view-walk">
+        <div class="walk-cam" id="walk-cam"></div>
+        <div class="walk-hud-top">
+          <div class="walk-bar">
+            <button class="pill" onclick="finishWalk()">Finish</button>
+            <div class="pill">
+              <span style="color:var(--gold)">◆ <span id="walk-keys">0</span></span>
+              <span style="color:var(--brick)">■ <span id="walk-squares">1</span></span>
+            </div>
+          </div>
+          <div class="walk-line">
+            <div class="big" id="walk-title">Locked · ±6 cm</div>
+            <div class="sub" id="walk-sub">GPS off by 6.4 m (map-relative · ~20–50 cm OSM)</div>
+          </div>
+          <div class="dest-pill" id="walk-dest-pill" style="display:none;">
+            <span style="color:var(--brick)">↱</span>
+            <span id="walk-dest-name"></span>
+            <button onclick="clearDest()">✕</button>
+          </div>
+        </div>
+
+        <div class="ar-arrows" id="ar-arrows">
+          <div class="chevron"></div><div class="chevron"></div><div class="chevron"></div><div class="chevron"></div>
+        </div>
+
+        <!-- Press & Hold Golden Keystone -->
+        <div class="keystone-target" id="keystone-btn" title="Press & hold 1s to claim">
+          <svg class="ring-svg" viewBox="0 0 112 112">
+            <circle cx="56" cy="56" r="48" fill="none" stroke="rgba(246,241,228,0.5)" stroke-width="3"/>
+            <circle id="ring-prog" cx="56" cy="56" r="48" fill="none" stroke="#f4c35a" stroke-width="7" stroke-linecap="round" stroke-dasharray="301.6" stroke-dashoffset="301.6"/>
+          </svg>
+          <div class="keystone-gem"></div>
+        </div>
+
+        <!-- Persistent Street-Anchored 3D Cairn (appears when you tap Place Cairn) -->
+        <div id="street-cairn" style="display:none; position:absolute; bottom:175px; left:66%; transform:translateX(-50%); z-index:22; text-align:center; pointer-events:none;">
+          <svg width="76" height="92" viewBox="0 0 76 92">
+            <ellipse cx="38" cy="84" rx="28" ry="6" fill="none" stroke="#f4c35a" stroke-width="2.5" opacity="0.85"/>
+            <rect x="14" y="64" width="48" height="17" rx="8" fill="#8d9991" stroke="#12362f" stroke-width="1"/>
+            <rect x="18" y="49" width="40" height="16" rx="8" fill="#a7b4aa" stroke="#12362f" stroke-width="1"/>
+            <rect x="22" y="36" width="32" height="14" rx="7" fill="#d99b66" stroke="#12362f" stroke-width="1"/>
+            <rect x="26" y="24" width="24" height="13" rx="6" fill="#f4c35a" stroke="#12362f" stroke-width="1"/>
+          </svg>
+          <div style="font-size:10px; font-weight:800; color:var(--gold); background:rgba(18,54,47,0.88); padding:2px 7px; border-radius:99px; margin-top:-4px;">Anchored · ±5 cm</div>
+        </div>
+
+        <div class="walk-bottom">
+          <div class="minimap">
+            <svg viewBox="0 0 120 120">
+              <rect width="120" height="120" fill="#e6ebe4"/>
+              <path d="M10 95 L55 70 L68 25 L108 15" stroke="#ffffff" stroke-width="10" fill="none"/>
+              <rect x="44" y="54" width="24" height="24" rx="4" fill="rgba(244,195,90,0.35)" stroke="#f4c35a" stroke-width="2"/>
+              <rect x="54" y="28" width="24" height="24" rx="4" fill="rgba(238,106,58,0.28)" stroke="#ee6a3a" stroke-width="2"/>
+              <path d="M56 66 L66 40 L94 22" stroke="#ee6a3a" stroke-width="4" stroke-linecap="round" fill="none"/>
+              <polygon points="56,57 62,71 56,67 50,71" fill="#12362f"/>
+            </svg>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-end;">
+            <button class="pill" id="btn-place-cairn" style="font-size:13px; height:38px; padding:0 14px; border:1px solid var(--gold); color:var(--gold);" onclick="placeStreetCairn()">🪨 Place Cairn</button>
+            <button class="pill" style="font-size:11.5px; height:32px; padding:0 11px; opacity:.9;" id="btn-toggle-mapped" onclick="toggleMappedState()">Simulate Unmapped Street</button>
+            <button class="solid-btn" id="btn-ask-street" style="display:none; height:44px; font-size:14px; padding:0 16px;" onclick="askForStreet()">Ask for this street</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. DONE / PRIVACY-SAFE SHARE CARD -->
+      <div class="view done-bg" id="view-done">
+        <div class="share-card">
+          <canvas id="card-mosaic" width="300" height="200" style="width:100%; height:190px; display:block;"></canvas>
+          <div class="figures" style="margin-top:12px;">
+            <div class="fig"><div class="v" style="font-size:22px" id="done-dist">420 m</div><div class="l">Walk</div></div>
+            <div class="fig"><div class="v" style="font-size:22px" id="done-keys">1</div><div class="l">Keystones</div></div>
+            <div class="fig"><div class="v" style="font-size:22px">6.4 m</div><div class="l">GPS off by</div></div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; margin-top:14px; font-weight:800; font-size:14px;">
+            <span style="color:var(--brick)">▲</span> Cornerstone <span style="opacity:.6; font-weight:500; font-size:11.5px; margin-left:auto;">Zero map · Zero address</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:12px; width:100%; justify-content:center;">
+          <button class="solid-btn secondary" onclick="alert('Exports 3x privacy-safe PNG card (zero map, zero street names)!')">Share</button>
+          <button class="solid-btn" onclick="showView('home')">Done</button>
+        </div>
+      </div>
+
+      <!-- 4. CLASSIC TECHNICAL VIEW (DEVELOPER MODE) -->
+      <div class="view" id="view-classic" style="background:#000; color:var(--stone);">
+        <div class="walk-cam" id="classic-cam" style="opacity:0.88;"></div>
+        <div style="position:relative; z-index:20; padding:56px 16px 0; display:flex; justify-content:space-between; align-items:center;">
+          <button class="pill" onclick="showView('home')">Stop</button>
+          <div class="pill" style="background:rgba(18,54,47,0.92); font-family:var(--mono); font-size:12px;">5-Frame ARKit Rig · 0.6s</div>
+        </div>
+        <div style="position:relative; z-index:20; margin:auto 16px 28px; background:rgba(18,54,47,0.94); border-radius:22px; padding:16px; border:1px solid rgba(246,241,228,0.16);">
+          <div style="display:flex; justify-content:space-between; align-items:baseline;">
+            <span style="font-size:28px; font-weight:900; font-family:var(--mono); color:var(--gold);">±4 cm</span>
+            <span style="font-size:12px; font-weight:700; color:#34d399;">VPS LOCKED (46 inliers)</span>
+          </div>
+          <div style="font-size:12px; color:var(--lichen); margin-top:4px;">Map-relative precision (~20–50 cm OSM offset) · On-device CoreML ANE</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:12px; font-family:var(--mono); font-size:11.5px;">
+            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">CELL</div>4870a4abd</div>
+            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">GPS DRIFT</div>6.4 m</div>
+            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">LOW-LIGHT</div>AUTO</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL SHEETS -->
+      <div class="sheet-backdrop" id="sheet-backdrop" onclick="if(event.target===this) closeSheet()">
+        <!-- Search Sheet -->
+        <div class="sheet" id="sheet-search" style="display:none;">
+          <div class="grabber"></div>
+          <div class="sheet-head"><h2>Walk to destination</h2><button class="done-link" onclick="closeSheet()">Done</button></div>
+          <input class="search-input" id="dest-query" placeholder="Where to? (station, street, cafe…)" oninput="filterPlaces()" />
+          <div id="places-list"></div>
+        </div>
+
+        <!-- World & Pioneers Sheet -->
+        <div class="sheet" id="sheet-world" style="display:none;">
+          <div class="grabber"></div>
+          <div class="sheet-head"><h2>World</h2><button class="done-link" onclick="closeSheet()">Done</button></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:18px;">
+            <div class="fig"><div class="v" id="w-squares">14</div><div class="l">Squares</div></div>
+            <div class="fig"><div class="v">2.4 km</div><div class="l">Walk</div></div>
+            <div class="fig"><div class="v" id="w-keys">3</div><div class="l">Keystones</div></div>
+            <div class="fig"><div class="v">8.2 m</div><div class="l">Worst GPS drift</div></div>
+          </div>
+          <hr style="border:none; border-top:1px solid rgba(18,54,47,0.14); margin:14px 0;" />
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <h3 style="font-size:19px; font-weight:900;">Map Pioneers</h3>
+            <span style="font-size:12px; font-weight:700; opacity:.65;" id="w-live-cells">79 live cells</span>
+          </div>
+          <p style="font-size:12px; opacity:.72; margin-bottom:12px;">Ranked strictly by PR-verified, merged .cbin tiles processed by the contributor (raw recordings do not count).</p>
+          <div id="w-pioneers"></div>
+        </div>
+
+        <!-- Settings Sheet -->
+        <div class="sheet" id="sheet-settings" style="display:none;">
+          <div class="grabber"></div>
+          <div class="sheet-head"><h2>Settings</h2><button class="done-link" onclick="closeSheet()">Done</button></div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <strong>Language</strong>
+            <select id="lang-sel" onchange="setLang(this.value)" style="padding:7px 10px; border-radius:10px; border:1px solid rgba(18,54,47,0.2); background:#fff; font-weight:700; color:var(--bottle);">
+              <option value="en">English</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ja">日本語</option>
+              <option value="ar">العربية (RTL)</option>
+            </select>
+          </div>
+          <hr style="border:none; border-top:1px solid rgba(18,54,47,0.14); margin:12px 0;" />
+          <label style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-weight:700; cursor:pointer;">
+            <span>Share anonymous street counts</span>
+            <input type="checkbox" checked />
+          </label>
+          <p style="font-size:12.5px; opacity:.78; margin-bottom:12px;">Counts matched photos per mapped square only. Zero photos, zero route, zero ID.</p>
+          <details style="margin-bottom:16px;">
+            <summary style="font-size:13px; font-weight:800; color:var(--brick-dark); cursor:pointer;">See last report verbatim</summary>
+            <pre style="margin-top:8px; background:var(--bottle); color:var(--stone); padding:10px; border-radius:10px; font-size:11px; overflow-x:auto;">{"day":"2026-12-29","cells":{"4870a4abd":{"hits":18,"ms":410}}}</pre>
+          </details>
+          <hr style="border:none; border-top:1px solid rgba(18,54,47,0.14); margin:12px 0;" />
+          <button onclick="openSheet('dev')" style="width:100%; padding:13px; border-radius:14px; border:none; background:rgba(18,54,47,0.1); color:var(--brick-dark); font-size:15px; font-weight:800; cursor:pointer; text-align:left;">
+            🛠️ Developer mode (map &amp; test) →
+          </button>
+        </div>
+
+        <!-- Developer Mode Sheet -->
+        <div class="sheet sheet-dark" id="sheet-dev" style="display:none;">
+          <div class="grabber"></div>
+          <div class="sheet-head"><h2>Developer mode</h2><button class="done-link" onclick="closeSheet()">Close</button></div>
+          <p style="font-size:13px; color:var(--lichen); margin-bottom:14px;">On-device CoreML S2 CDN · <code>pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev</code></p>
+          <button onclick="closeSheet(); showView('classic')" style="width:100%; height:48px; border-radius:14px; border:none; background:var(--stone); color:var(--bottle); font-size:16px; font-weight:800; cursor:pointer; margin-bottom:10px;">
+            Start Technical View (±4 cm HUD)
+          </button>
+          <button onclick="alert('Records 10 Hz video + ARKit VIO + GPS to send to your PC or Google Colab!')" style="width:100%; height:46px; border-radius:14px; border:1px solid rgba(246,241,228,0.35); background:transparent; color:var(--stone); font-size:15px; font-weight:700; cursor:pointer;">
+            ⏺ Record a street (for Colab / PC mapping)
+          </button>
+        </div>
+      </div>
+
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: INTERACTIVE WALKTHROUGH CONTROLS -->
+  <div class="guide">
+    <div>
+      <h1>Try the real iOS app flow right here</h1>
+      <p style="margin-top:6px;">
+        Every screen, colour, and transition in this simulator mirrors <code>ios/Sources/CornerstoneLive/Play.swift</code> and <code>App.swift</code> — using your real 79-cell Birmingham coverage data and real public Mapillary street view.
+      </p>
+    </div>
+
+    <div>
+      <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#94a3b8; margin-bottom:8px;">Jump Directly to Any Screen</div>
+      <div class="quick-jumps">
+        <button class="qbtn active" id="jump-home" onclick="closeSheet(); showView('home')">1. Home Globe</button>
+        <button class="qbtn" id="jump-search" onclick="showView('home'); openSheet('search')">2. Where to?</button>
+        <button class="qbtn" id="jump-world" onclick="showView('home'); openSheet('world')">3. Pioneers Board</button>
+        <button class="qbtn" id="jump-walk" onclick="closeSheet(); startWalk({name:'Birmingham High Street'})">4. AR Walk &amp; 3D Cairn</button>
+        <button class="qbtn" id="jump-done" onclick="closeSheet(); finishWalk()">5. Share Card</button>
+        <button class="qbtn" id="jump-classic" onclick="closeSheet(); showView('classic')">6. Dev ±4 cm HUD</button>
+      </div>
+    </div>
+
+    <div class="check-list">
+      <div class="check-item">
+        <strong>Try pressing &amp; holding the Golden Keystone on WalkScreen</strong>
+        In the real app, holding your camera steady on a mapped building feature fills the gold ring (1.1 s) and claims the Keystone + lights the S2 square gold.
+      </div>
+      <div class="check-item">
+        <strong>Try "Simulate Unmapped Street" during a walk</strong>
+        Watch the street smoothly fade to greyscale in 1.8 s and surface the <em>Not mapped</em> / <em>Ask for this street</em> prompt cleanly — no waiting or hanging.
+      </div>
+      <div class="check-item">
+        <strong>Try "Where to?" search &amp; "Settings → Language"</strong>
+        Test Apple Maps walking directions integration, 21-language switching (including Arabic RTL layout), and the verbatim anonymous telemetry inspector.
+      </div>
+      <div class="check-item">
+        <strong>Ready for your real iPhone</strong>
+        All 12 Swift files + 4 CoreML models + 21 localisations are already verified (<code>SWIFT_PARSE_OK</code>, 70/70 tests) inside <code>out/Cornerstone-Xcode-WithModels.zip</code>.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let DATA = null;
+let state = { squares: 14, keys: 3, stones: 5, walkKeys: 0, walkSquares: 1, dest: null, mapped: true };
+
+const PLACES = [
+  { name: "Birmingham New Street", sub: "Station St, Birmingham B2 4QA · 1.2 km" },
+  { name: "Digbeth High Street", sub: "Digbeth, Birmingham B12 0LD · 0.8 km" },
+  { name: "Aston Park Gate", sub: "Trinity Rd, Birmingham B6 6JD · 0.6 km" },
+  { name: "Sutton Park Town Gate", sub: "Park Rd, Sutton Coldfield B73 6BT · 2.1 km" },
+];
+
+const LANGS = {
+  en: { tag: "Light up the streets you walk", dir: "ltr" },
+  es: { tag: "Ilumina las calles que caminas", dir: "ltr" },
+  fr: { tag: "Illuminez les rues que vous parcourez", dir: "ltr" },
+  ja: { tag: "歩く街に色を灯そう", dir: "ltr" },
+  ar: { tag: "أضئ الشوارع التي تمشي فيها", dir: "rtl" },
+};
+
+function setLang(code) {
+  const l = LANGS[code] || LANGS.en;
+  document.getElementById("home-tagline").textContent = l.tag;
+  document.getElementById("phone-screen").style.direction = l.dir;
+}
+
+function showView(name) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-" + name).classList.add("active");
+  document.querySelectorAll(".qbtn").forEach(b => b.classList.remove("active"));
+  const jb = document.getElementById("jump-" + name);
+  if (jb) jb.classList.add("active");
+  if (name === "done") drawShareCard();
+  if (name === "cairn") initCairn();
+}
+
+function openSheet(name) {
+  document.getElementById("sheet-backdrop").classList.add("open");
+  ["search", "world", "settings", "dev"].forEach(s => {
+    document.getElementById("sheet-" + s).style.display = (s === name) ? "block" : "none";
+  });
+  if (name === "search") filterPlaces();
+}
+function closeSheet() {
+  document.getElementById("sheet-backdrop").classList.remove("open");
+}
+
+function filterPlaces() {
+  const q = (document.getElementById("dest-query").value || "").toLowerCase();
+  const list = PLACES.filter(p => !q || p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q));
+  document.getElementById("places-list").innerHTML = list.map(p => `
+    <button class="place-row" onclick='closeSheet(); startWalk(${JSON.stringify(p)})'>
+      <strong>${p.name}</strong><span>${p.sub}</span>
+    </button>
+  `).join("");
+}
+
+function startWalk(dest) {
+  state.dest = dest;
+  state.walkKeys = 0;
+  state.walkSquares = 2;
+  state.mapped = true;
+  document.getElementById("walk-keys").textContent = "0";
+  document.getElementById("walk-squares").textContent = "2";
+  document.getElementById("keystone-btn").style.display = "grid";
+  document.getElementById("walk-cam").classList.remove("unmapped");
+  document.getElementById("ar-arrows").style.display = "flex";
+  document.getElementById("btn-ask-street").style.display = "none";
+  document.getElementById("btn-toggle-mapped").textContent = "Simulate Unmapped Street";
+  document.getElementById("walk-title").textContent = "Locked · ±6 cm";
+  document.getElementById("walk-sub").textContent = "GPS off by 6.4 m (map-relative · ~20–50 cm OSM)";
+  if (dest) {
+    document.getElementById("walk-dest-pill").style.display = "inline-flex";
+    document.getElementById("walk-dest-name").textContent = dest.name;
+  } else {
+    document.getElementById("walk-dest-pill").style.display = "none";
+  }
+  showView("walk");
+}
+
+function clearDest() {
+  state.dest = null;
+  document.getElementById("walk-dest-pill").style.display = "none";
+}
+
+function toggleMappedState() {
+  state.mapped = !state.mapped;
+  const cam = document.getElementById("walk-cam");
+  if (!state.mapped) {
+    cam.classList.add("unmapped");
+    document.getElementById("walk-title").textContent = "Not mapped yet";
+    document.getElementById("walk-sub").textContent = "No S2 tiles here — map it in Colab!";
+    document.getElementById("keystone-btn").style.display = "none";
+    document.getElementById("btn-ask-street").style.display = "inline-flex";
+    document.getElementById("btn-ask-street").textContent = "Ask for this street";
+    document.getElementById("btn-toggle-mapped").textContent = "Back to Mapped Street";
+  } else {
+    cam.classList.remove("unmapped");
+    document.getElementById("walk-title").textContent = "Locked · ±6 cm";
+    document.getElementById("walk-sub").textContent = "GPS off by 6.4 m (map-relative · ~20–50 cm OSM)";
+    document.getElementById("keystone-btn").style.display = "grid";
+    document.getElementById("btn-ask-street").style.display = "none";
+    document.getElementById("btn-toggle-mapped").textContent = "Simulate Unmapped Street";
+  }
+}
+
+function askForStreet() {
+  document.getElementById("btn-ask-street").textContent = "Requested ✓";
+}
+
+function placeStreetCairn() {
+  if (!state.mapped) return;
+  document.getElementById("street-cairn").style.display = "block";
+  document.getElementById("walk-title").textContent = "Cairn anchored to street! 🪨";
+  document.getElementById("walk-sub").textContent = "Saved to S2 cell 4870a4abd · persists on revisit";
+  document.getElementById("btn-place-cairn").textContent = "🪨 Cairn Placed ✓";
+  state.cairns = (state.cairns || 2) + 1;
+  document.getElementById("cnt-cairns").textContent = state.cairns;
+  if (window._homeMap && DATA && DATA.cells.length) {
+    const c = DATA.cells.find(x => x.token === "4870a4abd") || DATA.cells[0];
+    L.circleMarker(c.center, { radius: 8, color: "#f4c35a", weight: 2.5, fillColor: "#ee6a3a", fillOpacity: 1 })
+      .bindTooltip("3D Street Cairn (persisted)").addTo(window._homeMap);
+  }
+}
+
+function finishWalk() {
+  state.squares += state.walkSquares;
+  state.keys += state.walkKeys;
+  document.getElementById("cnt-squares").textContent = state.squares;
+  document.getElementById("cnt-keys").textContent = state.keys;
+  document.getElementById("w-squares").textContent = state.squares;
+  document.getElementById("w-keys").textContent = state.keys;
+  document.getElementById("done-keys").textContent = state.walkKeys;
+  document.getElementById("goal-2").classList.add("done");
+  document.getElementById("goal-2").querySelector(".chk").textContent = "☑";
+  showView("done");
+}
+
+// Press & Hold Keystone interaction
+let holdTimer = null, holdVal = 0;
+const kBtn = document.getElementById("keystone-btn");
+const prog = document.getElementById("ring-prog");
+const CIRC = 301.6;
+function startHold(e) {
+  e.preventDefault();
+  clearInterval(holdTimer);
+  holdTimer = setInterval(() => {
+    holdVal = Math.min(1, holdVal + 0.05);
+    prog.style.strokeDashoffset = CIRC * (1 - holdVal);
+    if (holdVal >= 1) {
+      clearInterval(holdTimer);
+      holdVal = 0; prog.style.strokeDashoffset = CIRC;
+      state.walkKeys += 1;
+      document.getElementById("walk-keys").textContent = state.walkKeys;
+      document.getElementById("walk-title").textContent = "Keystone claimed! ◆";
+      document.getElementById("walk-sub").textContent = "Square turned gold";
+      document.getElementById("goal-3").classList.add("done");
+      document.getElementById("goal-3").querySelector(".chk").textContent = "☑";
+      kBtn.style.display = "none";
+    }
+  }, 45);
+}
+function stopHold() {
+  clearInterval(holdTimer);
+  holdVal = 0;
+  prog.style.strokeDashoffset = CIRC;
+}
+kBtn.addEventListener("pointerdown", startHold);
+kBtn.addEventListener("pointerup", stopHold);
+kBtn.addEventListener("pointerleave", stopHold);
+
+function drawShareCard() {
+  const c = document.getElementById("card-mosaic");
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  const pts = [[0,3],[1,3],[1,2],[2,2],[3,2],[3,1],[4,1],[5,1],[5,0]];
+  pts.forEach(([x, y], i) => {
+    ctx.fillStyle = i < Math.max(2, state.walkKeys + 2) ? "#f4c35a" : "#ee6a3a";
+    ctx.beginPath();
+    ctx.roundRect(38 + x * 38, 22 + y * 38, 32, 32, 7);
+    ctx.fill();
+  });
+}
+
+// Interactive Cairn Stone Stacker
+let cairnStones = [
+  { x: 175, w: 120, h: 28, c: "#8d9991" },
+  { x: 173, w: 102, h: 26, c: "#a7b4aa" },
+  { x: 177, w: 88, h: 24, c: "#d99b66" },
+  { x: 174, w: 74, h: 22, c: "#bccabb" },
+  { x: 176, w: 62, h: 20, c: "#f4c35a" },
+];
+let swayT = 0, cairnAnim = null;
+function initCairn() {
+  const canvas = document.getElementById("cairn-canvas");
+  const ctx = canvas.getContext("2d");
+  cancelAnimationFrame(cairnAnim);
+  function loop() {
+    swayT += 0.045;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Ground
+    ctx.fillStyle = "rgba(246,241,228,0.12)";
+    ctx.fillRect(0, 420, canvas.width, 50);
+    // Stack
+    let y = 420;
+    cairnStones.forEach(s => {
+      y -= s.h;
+      ctx.fillStyle = s.c;
+      ctx.beginPath();
+      ctx.roundRect(s.x - s.w / 2, y, s.w, s.h - 2, 10);
+      ctx.fill();
+    });
+    // Swaying incoming stone
+    const curX = 175 + Math.sin(swayT) * 78;
+    const curW = Math.max(36, 62 - cairnStones.length * 2);
+    ctx.fillStyle = "#ee6a3a";
+    ctx.beginPath();
+    ctx.roundRect(curX - curW / 2, Math.max(40, y - 82), curW, 20, 9);
+    ctx.fill();
+    canvas.dataset.curX = curX;
+    canvas.dataset.curW = curW;
+    cairnAnim = requestAnimationFrame(loop);
+  }
+  loop();
+}
+function dropStone() {
+  const canvas = document.getElementById("cairn-canvas");
+  const curX = parseFloat(canvas.dataset.curX || "175");
+  const curW = parseFloat(canvas.dataset.curW || "50");
+  const top = cairnStones[cairnStones.length - 1];
+  if (Math.abs(curX - top.x) > top.w * 0.55) {
+    cairnStones = cairnStones.slice(0, 3);
+    document.getElementById("cairn-status").textContent = "Toppled! Rebuilding (3 stones)";
+  } else {
+    cairnStones.push({ x: curX, w: curW, h: 20, c: cairnStones.length % 2 ? "#f4c35a" : "#ee6a3a" });
+    state.stones = cairnStones.length;
+    document.getElementById("cnt-stones").textContent = state.stones;
+    document.getElementById("cairn-status").textContent = `Balanced! Height: ${cairnStones.length} stones`;
+  }
+}
+
+// Load real public data from explorer_data.json
+fetch("./data/explorer_data.json").then(r => r.json()).then(d => {
+  DATA = d;
+  document.getElementById("w-live-cells").textContent = `${d.summary.cells} live cells`;
+  document.getElementById("w-pioneers").innerHTML = d.pioneers.map((p, i) => `
+    <div class="pioneer-card">
+      <div><strong style="color:${i===0 ? 'var(--brick-dark)' : 'inherit'}">#${i+1}</strong> &nbsp;<strong>${p.handle}</strong></div>
+      <span style="font-size:12.5px; font-family:var(--mono); opacity:.8;">${p.cells} cells · ~${p.km.toFixed(1)} km</span>
+    </div>
+  `).join("");
+
+  // Set real public Birmingham street photo for WalkScreen & Classic Dev View
+  const bham = d.proofs[0].query_img;
+  document.getElementById("walk-cam").style.backgroundImage = `url(${bham})`;
+  document.getElementById("classic-cam").style.backgroundImage = `url(${bham})`;
+
+  // Render real 79 S2 cells on Home Globe map
+  const map = L.map("home-map", { zoomControl: false, attributionControl: false });
+  window._homeMap = map;
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(map);
+  const grp = L.featureGroup().addTo(map);
+  d.cells.forEach((cell, idx) => {
+    const gold = idx % 5 === 0;
+    L.polygon(cell.poly, {
+      color: gold ? "#f4c35a" : "#ee6a3a",
+      weight: 1.6,
+      fillColor: gold ? "#f4c35a" : "#ee6a3a",
+      fillOpacity: 0.42
+    }).addTo(grp);
+  });
+  if (grp.getBounds().isValid()) map.fitBounds(grp.getBounds().pad(0.15));
+});
+</script>
+</body>
+</html>

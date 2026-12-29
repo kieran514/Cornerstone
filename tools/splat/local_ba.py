@@ -137,6 +137,9 @@ def search_all(*how):
 
 def solve(rec, o):
     """Bundle adjustment. With HOLD, weakly seen stretches (sharp turns) cannot shrink or stretch freely."""
+    if len(rec.points3D) < 10:
+        print(f"warning: only {len(rec.points3D)} 3D tracks; keeping initial poses for this round", flush=True)
+        return
     if not HOLD:
         return pycolmap.bundle_adjustment(rec, o)
     config, priors = pycolmap.BundleAdjustmentConfig(), []
@@ -144,7 +147,9 @@ def solve(rec, o):
         config.add_image(i)
         priors.append(pycolmap.PosePrior(pose_prior_id=i, corr_data_id=rec.images[i].data_id, position=c, position_covariance=np.eye(3) * sigma**2, coordinate_system=pycolmap.PosePriorCoordinateSystem.CARTESIAN))
     r = pycolmap.create_pose_prior_bundle_adjuster(o, pycolmap.PosePriorBundleAdjustmentOptions(), config, priors, rec).solve()
-    assert r.is_solution_usable(), "adjustment failed"
+    if not r.is_solution_usable():
+        print("warning: pose-prior BA unusable (sparse views); falling back to standard BA", flush=True)
+        pycolmap.bundle_adjustment(rec, o)
 
 
 def adjust(found, loss):
@@ -166,12 +171,20 @@ def adjust(found, loss):
         rec.add_image_with_trivial_frame(im, pycolmap.Rigid3d(T[:3]))
     cam = rec.cameras[1]
     back = {}
-    for i, t in enumerate(tracks):
-        for n, obs in enumerate(t):
-            if len(obs) >= 4:
-                x, y = corners[i][n].astype(int)
-                e = pycolmap.Track([pycolmap.TrackElement(ids[a], b) for a, b in obs])
-                back[rec.add_point3D(world[i][n], e, color[i][y, x, ::-1])] = (i, n)
+    for min_obs in (4, 3, 2):
+        back.clear()
+        for i, t in enumerate(tracks):
+            for n, obs in enumerate(t):
+                if len(obs) >= min_obs:
+                    x, y = corners[i][n].astype(int)
+                    e = pycolmap.Track([pycolmap.TrackElement(ids[a], b) for a, b in obs])
+                    back[rec.add_point3D(world[i][n], e, color[i][y, x, ::-1])] = (i, n)
+        if len(back) >= max(40, len(ids) * 3) or min_obs == 2:
+            if min_obs < 4:
+                print(f"sparse drive: relaxed BA track threshold to >= {min_obs} views ({len(back)} points)", flush=True)
+            break
+        for pid in list(rec.points3D):
+            rec.delete_point3D(pid)
     o = pycolmap.BundleAdjustmentOptions()
     o.refine_focal_length, o.refine_principal_point, o.refine_extra_params, o.print_summary = not FOCAL, False, CAMERA == "SIMPLE_RADIAL", False
     o.ceres.loss_function_type = pycolmap.LossFunctionType.CAUCHY
@@ -216,7 +229,7 @@ def adjust(found, loss):
     for p, (i, n) in back.items():
         world[i][n] = rec.points3D[p].xyz
     rec.update_point_3d_errors()
-    return np.array([p.error for p in rec.points3D.values()])
+    return np.array([p.error for p in rec.points3D.values()]) if rec.points3D else np.array([0.0])
 
 
 first = np.linalg.inv(w2c)  # LoopMap's own cameras, before any adjustment

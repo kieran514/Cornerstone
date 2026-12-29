@@ -151,12 +151,12 @@ dmypy.json
 
 # OrienterNet's own demo and project files, see its repository
 /assets/
-/notebooks/
+/notebooks/*
+!/notebooks/Cornerstone_*.ipynb
 /demo.ipynb
 /app.py
 /README_orienternet.md
 /CODE_OF_CONDUCT.md
-/CONTRIBUTING.md
 /.github/workflows/code-quality.yml
 /.gitattributes
 

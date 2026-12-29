@@ -13,13 +13,16 @@ from vps.refine import consistency, pose
 
 def stretch(fr, w2c, xyz, K, W, H):
     """LoopMap's depth against the adjusted points in front of each camera."""
+    if len(xyz) == 0:
+        return np.ones(len(fr), dtype=np.float64)
     from scipy.spatial import cKDTree
     tree, s = cKDTree(xyz), []
     for f, T in zip(fr, w2c):
         x = xyz[tree.query_ball_point(-T[:3, :3].T @ T[:3, 3], 30)]; c = x @ T[:3, :3].T + T[:3, 3]; c = c[(c[:, 2] > 1) & (c[:, 2] < 28)]; q = c[:, :2] / c[:, 2:] * K[0, 0] + K[:2, 2]
         m = (q > 0).all(1) & (q[:, 0] < W) & (q[:, 1] < H); h, w = f["depth"].shape; q, c = q[m], c[m]
         v = np.log(c[:, 2] / f["depth"][(q[:, 1] * h / H).astype(int), (q[:, 0] * w / W).astype(int)]); v = v[abs(v) < .3]; s.append(np.exp(np.median(v)) if len(v) > 30 else np.nan)
-    s = np.array(s); return np.where(np.isfinite(s), s, np.nanmedian(s))
+    s = np.array(s, dtype=np.float64); fill = float(np.nanmedian(s)) if np.isfinite(s).any() else 1.0
+    return np.where(np.isfinite(s), s, fill)
 
 
 if __name__ == "__main__":

@@ -59,15 +59,27 @@ struct Main: View {
     @State private var follow = true
     @State private var wide = false  // the map fills the screen
     @State private var reached: Bool?
+    @StateObject private var game = Game()
+    @StateObject private var reports = Reports()
+    @StateObject private var coverage = Coverage()
+    @State private var finished = false
+    @State private var developer = false
+    @State private var classic = false  // the technical view, started from Developer mode
+    @AppStorage("language") private var language = ""  // redraws the game in the new language
     private var locked: Bool { t.source.hasPrefix("VPS") }
 
     var body: some View {
-        Group { if t.on, t.recorder != nil { recording } else if t.on { live } else { start } }
+        Group { if t.on, t.recorder != nil { recording } else if t.on { if classic { live } else { WalkScreen(t: t, game: game, coverage: coverage, reports: reports) { t.stop(); game.finish(); reports.add(t.tally); finished = true } } } else if finished { DoneScreen(game: game, reports: reports) { finished = false } } else { Home(game: game, coverage: coverage, reports: reports, note: home, start: play) { developer = true }.task { await coverage.refresh(activeCDN) } } }
+            .sheet(isPresented: $developer) { start.onChange(of: t.on) { _, on in if on { developer = false } } }
             .sheet(isPresented: $list) { SavedStreets(saved: saved, serverInput: $server, server: address, auto: $auto) }
             .onReceive(NotificationCenter.default.publisher(for: .recorded)) { _ in saved.refresh(); saved.recording = false }
             .onChange(of: t.recorder != nil) { _, on in if on { saved.recording = true } }.onChange(of: server) { saved.server = address }.onChange(of: auto) { saved.automatic = auto }
-            .task { saved.server = address; saved.automatic = auto; await saved.repair() }
+            .task { Boards.join(); saved.server = address; saved.automatic = auto; await saved.repair() }
     }
+
+    /// Problems that stopped a walk before it began. The rest is said during the walk.
+    private var home: String { t.note.hasPrefix("Camera access") ? L("camera_off") : t.note.hasPrefix("Allow location") ? L("location_off") : t.note.hasPrefix("This iPhone") || t.note.hasPrefix("Recording") ? t.note : "" }
+    private func play(_ dest: (name: String, place: Square.Place)? = nil) { finished = false; classic = false; game.begin(to: dest); let useLocal = !devMode || onDevice; t.start(server: useLocal ? activeCDN : address, keep: keep, localCDN: useLocal) }
 
     private var start: some View {
         ScrollView {
@@ -77,7 +89,7 @@ struct Main: View {
                 Text("Open, privacy-first visual localisation on community-mapped streets.").fixedSize(horizontal: false, vertical: true).font(.title3).foregroundStyle(Color.lichen).padding(.top, 6).padding(.bottom, 22)
                 if !t.note.isEmpty { Text(t.note).font(.subheadline).foregroundStyle(Color.brick).padding(.bottom, 12) }
                 Button {
-                    wide = false; follow = true
+                    wide = false; follow = true; classic = true
                     let useLocal = !devMode || onDevice
                     t.start(server: useLocal ? activeCDN : address, keep: keep, localCDN: useLocal)
                 } label: {

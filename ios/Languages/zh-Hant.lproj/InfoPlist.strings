@@ -1,0 +1,3 @@
+/* Made by tools/strings.py from ios/strings.json. Do not edit. */
+NSCameraUsageDescription = "相機會在有地圖的街道上找到你的位置。照片絕不會離開你的手機。";
+NSLocationWhenInUseUsageDescription = "你的位置會點亮走過的方格，並選擇正確的地圖部分。";

@@ -26,7 +26,14 @@ def heights(lat, lon, cache, fetch=None):
     sq = np.floor(np.c_[E, N] / SQUARE).astype(int)
     for e, n in np.unique(sq, axis=0):
         a, b = e * SQUARE, n * SQUARE; f = Path(cache) / f"lidar_{a}_{b}.tif"
-        if not f.exists() and not fetch(f"{URL}&subset=E({a - 2},{a + SQUARE + 2})&subset=N({b - 2},{b + SQUARE + 2})", f): continue
+        if not f.exists():
+            try:
+                ok = fetch(f"{URL}&subset=E({a - 2},{a + SQUARE + 2})&subset=N({b - 2},{b + SQUARE + 2})", f)
+            except (SystemExit, Exception) as exc:
+                print(f"   England lidar unavailable ({exc}); falling back to Copernicus 30m DEM", flush=True)
+                return out
+            if not ok:
+                continue
         H = np.array(Image.open(f)).astype(float); assert H.shape == (SQUARE + 4, SQUARE + 4), H.shape; H[(H < -50) | (H > 1500)] = np.nan; m = (sq == (e, n)).all(1); out[m] = map_coordinates(H, [H.shape[0] - 2 - (N[m] - b) - 0.5, E[m] - a + 2 - 0.5], order=1, mode="nearest")
     return out
 

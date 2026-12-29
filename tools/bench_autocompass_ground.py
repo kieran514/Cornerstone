@@ -110,7 +110,8 @@ class CompassTracker(nf.Tracker):
                 w_eff = w_cam
             hfov = torch.tensor([2.0 * math.atan(w_eff / (2.0 * max(fx, 1.0)))], device="cuda", dtype=torch.float32)
             im_norm = F.interpolate(im_norm0, size=(self.img_size, self.img_size), mode="bilinear", align_corners=False)
-            with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            _dt = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+            with torch.no_grad(), torch.amp.autocast("cuda", dtype=_dt):
                 dino_f = self.compass.extract_dino(im_norm)
                 out_bev = self.compass.bev_lifter(dino_f, hfov)
                 bev, valid = out_bev[0], out_bev[1]
@@ -129,7 +130,8 @@ class CompassTracker(nf.Tracker):
         pw = (8 - W_osm % 8) % 8
         r_in = F.pad(raster[None].long().cuda(), (0, pw, 0, ph))
         bev, valid = self.encoded(j)
-        with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.bfloat16):
+        _dt = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+        with torch.no_grad(), torch.amp.autocast("cuda", dtype=_dt):
             map_f = self.compass.map_encoder(r_in)  # (1, C, Hm, Wm) at 1.0 m/px
             vol = fft_correlate_any_map(map_f, bev, valid, n_rot=self.compass.n_rot)
             lp = vol * self.compass.log_temp.exp().clamp(1.0, 40.0)

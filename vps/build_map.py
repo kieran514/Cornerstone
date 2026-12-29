@@ -331,7 +331,8 @@ def train_block(
         x = all_feat[idx].to(device, dtype=torch.float32)[None]  # [1, B, C]
         y = all_xyz[idx].to(device, dtype=torch.float32)[None]   # [1, B, 3]
 
-        with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
+        _dt = torch.bfloat16 if (device == "cuda" and torch.cuda.get_device_capability()[0] >= 8) else torch.float16
+        with torch.amp.autocast("cuda", dtype=_dt, enabled=device == "cuda"):
             pred_xyz, log_sigma = model(x)
             err = F.smooth_l1_loss(pred_xyz, y, beta=0.5, reduction="none").sum(-1)  # [1, B]
             # Aleatoric uncertainty loss (automatically down-weights ambiguous/dynamic patches)

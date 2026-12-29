@@ -87,14 +87,18 @@ jobs:
           # Fail HARD if live index.json cannot be downloaded — never risk wiping live cells!
           rclone copyto r2:cornerstone-tiles/index.json /tmp/r2_base/index.json --s3-no-check-bucket
           python tools/merge_cdn_index.py community_tiles /tmp/r2_base/index.json /tmp/r2_stage
+          python tools/build_contributors.py --index /tmp/r2_stage/index.json --community community_tiles --out /tmp/r2_stage/contributors.json
           # Upload immutable .cbin tiles with 24h cache first
           rclone copy /tmp/r2_stage/ r2:cornerstone-tiles \
             --include "*.cbin" \
             --s3-no-check-bucket \
             --header-upload "Cache-Control: public, max-age=86400" \
             --transfers 16
-          # Upload index.json LAST with short 60s cache so updates propagate fast
+          # Upload index.json and contributors.json LAST with short 60s cache so updates propagate fast
           rclone copyto /tmp/r2_stage/index.json r2:cornerstone-tiles/index.json \
+            --s3-no-check-bucket \
+            --header-upload "Cache-Control: public, max-age=60"
+          rclone copyto /tmp/r2_stage/contributors.json r2:cornerstone-tiles/contributors.json \
             --s3-no-check-bucket \
             --header-upload "Cache-Control: public, max-age=60"
           # Delete any revoked tiles listed in community_tiles/takedowns.txt
