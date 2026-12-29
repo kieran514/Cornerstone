@@ -95,3 +95,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_ho8odlv7_s0.cbin` | laye (Mapillary) | 17 August 2018 | [Mapillary `HO8oDLv78tHl-o`](https://www.mapillary.com/app/?pKey=1654787644909889) |
 | `*.mly_afqqru3p_s0.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `afqqru3pj4y4r5`](https://www.mapillary.com/app/?pKey=1608543862678980) |
 | `*.mly_afqqru3p_s3.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `afqqru3pj4y4r5`](https://www.mapillary.com/app/?pKey=373947604011721) |
+| `*.mly_f3oa2wp5_s0.cbin` | adam2 (Mapillary) | 28 April 2017 | [Mapillary `F3OA2wp5jDNEZB`](https://www.mapillary.com/app/?pKey=310177607241890) |
