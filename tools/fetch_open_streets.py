@@ -29,6 +29,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from equirect import equirect_to_pinhole, haversine_m, split_and_chunk_sequence
+
 UA = {"User-Agent": "Cornerstone-OpenStreets/1.0 (https://github.com/kieran514/Cornerstone)"}
 
 
@@ -70,7 +72,7 @@ def solar_elevation_deg(lat_deg: float, lon_deg: float, ts_ms: int) -> float:
     )
 
 
-def preflight_ok(frs: list[dict], min_frames: int = 30) -> tuple[bool, str]:
+def preflight_ok(frs: list[dict], min_frames: int = 28) -> tuple[bool, str]:
     if len(frs) < min_frames:
         return False, "too_few"
     if frs[0]["t"] > 0 and solar_elevation_deg(frs[0]["lat"], frs[0]["lon"], frs[0]["t"]) < 8.0:
@@ -78,29 +80,73 @@ def preflight_ok(frs: list[dict], min_frames: int = 30) -> tuple[bool, str]:
     steps = [haversine_m(a["lat"], a["lon"], b["lat"], b["lon"]) for a, b in zip(frs, frs[1:])]
     med_step = sorted(steps)[len(steps) // 2]
     total_m = sum(steps)
-    if med_step > 9.0 or med_step < 0.4 or max(steps) > 35.0 or total_m < 100.0:
+    if med_step > 11.5 or med_step < 0.4 or max(steps) > 35.0 or total_m < 100.0:
         return False, f"spacing({med_step:.1f}m,{total_m:.0f}m)"
     return True, f"{total_m:.0f}m,{med_step:.1f}m/fr"
 
 
+def _emit_direction_cands(
+    base_meta: dict,
+    prefix: str,
+    seq_short: str,
+    seg_idx: int,
+    seg_frs: list[dict],
+    is_pano: bool,
+) -> list[dict]:
+    """Emit forward candidate (and reversed 180° backward candidate for 360° panoramas)."""
+    ok, info = preflight_ok(seg_frs)
+    if not ok:
+        return []
+    out = []
+    if not is_pano:
+        out.append({
+            **base_meta,
+            "tag": f"{prefix}_{seq_short}_s{seg_idx}",
+            "frames": seg_frs,
+            "is_pano": False,
+            "pano_yaw": 0.0,
+            "info": info,
+        })
+        return out
+
+    # 360° equirectangular -> distortion-free 90° forward view + reversed 90° backward view
+    out.append({
+        **base_meta,
+        "tag": f"{prefix}_{seq_short}_f{seg_idx}",
+        "frames": seg_frs,
+        "is_pano": True,
+        "pano_yaw": 0.0,
+        "info": f"360°fwd,{info}",
+    })
+    rev_frs = [{**f, "heading": (float(f["heading"]) + 180.0) % 360.0} for f in reversed(seg_frs)]
+    out.append({
+        **base_meta,
+        "tag": f"{prefix}_{seq_short}_b{seg_idx}",
+        "frames": rev_frs,
+        "is_pano": True,
+        "pano_yaw": 180.0,
+        "info": f"360°bwd,{info}",
+    })
+    return out
+
+
 def discover_panoramax(bbox: tuple[float, float, float, float], max_frames: int = 120) -> list[dict]:
     min_lon, min_lat, max_lon, max_lat = bbox
-    url = f"https://api.panoramax.xyz/api/collections?bbox={min_lon},{min_lat},{max_lon},{max_lat}&limit=40"
+    url = f"https://api.panoramax.xyz/api/collections?bbox={min_lon},{min_lat},{max_lon},{max_lat}&limit=50"
     cols = _get_json(url).get("collections", [])
     cands = []
     for c in cols:
         cnt = int((c.get("stats:items") or {}).get("count") or 0)
-        if cnt < 30 or cnt > 2000:
+        if cnt < 28 or cnt > 5000:
             continue
         providers = [p.get("name", "") for p in c.get("providers", [])]
         if any("mapcomplete" in p.lower() for p in providers):
             continue
         fovs = (c.get("summaries") or {}).get("pers:interior_orientation") or []
-        if fovs and float(fovs[0].get("field_of_view") or 90) >= 180:
-            continue
+        is_pano = bool(fovs and float(fovs[0].get("field_of_view") or 90) >= 180)
         col_id = c["id"]
         try:
-            items = _get_json(f"https://api.panoramax.xyz/api/collections/{col_id}/items?limit={max_frames}").get("features", [])
+            items = _get_json(f"https://api.panoramax.xyz/api/collections/{col_id}/items?limit=600").get("features", [])
         except Exception:
             continue
         frs = []
@@ -119,23 +165,22 @@ def discover_panoramax(bbox: tuple[float, float, float, float], max_frames: int 
                 "url": href,
             })
         frs.sort(key=lambda x: x["t"])
-        ok, info = preflight_ok(frs)
-        if not ok:
+        if not frs:
             continue
         creator = providers[0] if providers else "Panoramax contributor"
         lic = c.get("license") or "CC-BY-SA-4.0"
         date_s = datetime.fromtimestamp(frs[0]["t"] / 1000.0, tz=timezone.utc).strftime("%d %B %Y") if frs[0]["t"] else "Unknown"
-        cands.append({
+        base_meta = {
             "source": "panoramax",
             "seq": col_id,
-            "tag": f"pmx_{col_id.replace('-', '')[:10].lower()}",
-            "frames": frs[:max_frames],
-            "info": info,
             "creator": creator,
             "license": lic,
             "date": date_s,
             "link": f"https://api.panoramax.xyz/#focus=pic&pic={frs[0]['id']}",
-        })
+        }
+        seq_short = col_id.replace("-", "")[:8].lower()
+        for seg_idx, seg in enumerate(split_and_chunk_sequence(frs, chunk_size=max_frames)):
+            cands.extend(_emit_direction_cands(base_meta, "pmx", seq_short, seg_idx, seg, is_pano))
     cands.sort(key=lambda x: -len(x["frames"]))
     return cands
 
@@ -143,34 +188,35 @@ def discover_panoramax(bbox: tuple[float, float, float, float], max_frames: int 
 def discover_kartaview(bbox: tuple[float, float, float, float], max_frames: int = 120) -> list[dict]:
     min_lon, min_lat, max_lon, max_lat = bbox
     clat, clon = 0.5 * (min_lat + max_lat), 0.5 * (min_lon + max_lon)
-    # Sample center + 4 quadrant points via KartaView v2.0 spatial photo search
     probes = [
         (clat, clon),
         (0.5 * (min_lat + clat), 0.5 * (min_lon + clon)),
         (0.5 * (max_lat + clat), 0.5 * (max_lon + clon)),
+        (0.5 * (min_lat + clat), 0.5 * (max_lon + clon)),
+        (0.5 * (max_lat + clat), 0.5 * (min_lon + clon)),
     ]
-    seq_ids: set[str] = set()
+    seq_info: dict[str, bool] = {}
     for la, lo in probes:
         try:
-            res = _get_json(f"https://api.kartaview.org/2.0/photo/?lat={la:.5f}&lng={lo:.5f}&zoomLevel=14&itemsPerPage=150")
+            res = _get_json(f"https://api.kartaview.org/2.0/photo/?lat={la:.5f}&lng={lo:.5f}&zoomLevel=14&itemsPerPage=200")
             for p in res.get("result", {}).get("data", []):
-                if p.get("projection") == "PLANE" and p.get("sequenceId"):
-                    seq_ids.add(str(p["sequenceId"]))
+                sid = p.get("sequenceId")
+                if sid:
+                    proj = str(p.get("projection") or "PLANE").upper()
+                    seq_info[str(sid)] = (proj in ("SPHERE", "EQUIRECTANGULAR", "360"))
         except Exception:
             continue
 
     cands = []
-    for sid in sorted(seq_ids)[:15]:
+    for sid, is_pano in sorted(seq_info.items())[:25]:
         try:
-            res = _get_json(f"https://api.kartaview.org/2.0/photo/?sequenceId={sid}&itemsPerPage={max_frames}&join=user")
+            res = _get_json(f"https://api.kartaview.org/2.0/photo/?sequenceId={sid}&itemsPerPage=600&join=user")
             pdata = res.get("result", {}).get("data", [])
         except Exception:
             continue
         frs = []
         creator = "KartaView contributor"
         for p in pdata:
-            if p.get("projection") not in (None, "", "PLANE"):
-                continue
             href = p.get("imageLthUrl") or p.get("fileurlLTh") or p.get("imageProcUrl") or p.get("fileurlProc")
             if not href or not p.get("lat") or not p.get("lng"):
                 continue
@@ -186,21 +232,20 @@ def discover_kartaview(bbox: tuple[float, float, float, float], max_frames: int 
                 "url": href,
             })
         frs.sort(key=lambda x: (x["seq_idx"], x["t"]))
-        ok, info = preflight_ok(frs)
-        if not ok:
+        if not frs:
             continue
         date_s = datetime.fromtimestamp(frs[0]["t"] / 1000.0, tz=timezone.utc).strftime("%d %B %Y") if frs[0]["t"] else "Unknown"
-        cands.append({
+        base_meta = {
             "source": "kartaview",
             "seq": sid,
-            "tag": f"kv_{sid[:12].lower()}",
-            "frames": frs[:max_frames],
-            "info": info,
             "creator": creator,
             "license": "CC-BY-SA-4.0",
             "date": date_s,
             "link": f"https://kartaview.org/details/{sid}/0",
-        })
+        }
+        seq_short = sid[:10].lower()
+        for seg_idx, seg in enumerate(split_and_chunk_sequence(frs, chunk_size=max_frames)):
+            cands.extend(_emit_direction_cands(base_meta, "kv", seq_short, seg_idx, seg, is_pano))
     cands.sort(key=lambda x: -len(x["frames"]))
     return cands
 
@@ -247,8 +292,18 @@ def download_and_encode(cand: dict, out_dir: Path) -> dict | None:
 
     contig = work / "contig"
     contig.mkdir()
+    is_pano = bool(cand.get("is_pano"))
+    pano_yaw = float(cand.get("pano_yaw") or 0.0)
     for n, old_i in enumerate(kept):
-        shutil.move(str(raw_dir / f"{old_i:06d}.jpg"), str(contig / f"{n:06d}.jpg"))
+        src_p = raw_dir / f"{old_i:06d}.jpg"
+        dst_p = contig / f"{n:06d}.jpg"
+        if is_pano:
+            im = cv2.imread(str(src_p))
+            if im is None:
+                continue
+            cv2.imwrite(str(dst_p), equirect_to_pinhole(im, yaw_deg=pano_yaw), [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+        else:
+            shutil.move(str(src_p), str(dst_p))
     shutil.rmtree(raw_dir, ignore_errors=True)
 
     # Sharpness & brightness check
@@ -263,7 +318,7 @@ def download_and_encode(cand: dict, out_dir: Path) -> dict | None:
         return None
 
     ts = [cand["frames"][i]["t"] for i in kept if cand["frames"][i]["t"] > 0]
-    dts = [b - a for a, b in zip(ts, ts[1:]) if 100 <= (b - a) <= 5000]
+    dts = [abs(b - a) for a, b in zip(ts, ts[1:]) if 100 <= abs(b - a) <= 5000]
     med_dt = float(np.median(dts)) if dts else 500.0
     fps = 1 if med_dt >= 750 else (2 if med_dt >= 330 else 5)
     stride = 10 // fps
