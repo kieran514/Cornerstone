@@ -41,3 +41,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_rgr4fwiou3.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `Rgr4fWIou30Etq`](https://www.mapillary.com/app/?pKey=856790122491027) |
 | `*.mly_cjynurdbhl.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `cjYnURDBHLiCw0`](https://www.mapillary.com/app/?pKey=862262052618999) |
 | `*.mly_babto47mg4.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `babto47mg4bd7w`](https://www.mapillary.com/app/?pKey=473129283976904) |
+| `*.mly_325lzg6b5w.cbin` | lvl5 (Mapillary) | 24 September 2017 | [Mapillary `325lzg6b5wfm3e`](https://www.mapillary.com/app/?pKey=1746353148867981) |
