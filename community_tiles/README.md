@@ -54,3 +54,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_8lw4r6h8i6.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `8lw4r6h8i6geng`](https://www.mapillary.com/app/?pKey=1138516390001880) |
 | `*.mly_g5h6b5pst8.cbin` | kjblwk (Mapillary) | 25 June 2018 | [Mapillary `g5H6b5pST8iP_b`](https://www.mapillary.com/app/?pKey=138720791561615) |
 | `*.pmx_553597f524.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `553597f5-2458-`](https://api.panoramax.xyz/#focus=pic&pic=85f973f3-97f4-4e92-932b-455c083f5bd3) |
+| `*.pmx_bc07121df1.cbin` | Peter Bremer (Panoramax) | 05 July 2024 | [Panoramax `bc07121d-f15c-`](https://api.panoramax.xyz/#focus=pic&pic=b3df91da-5ac5-4728-b856-ffe13c1efcad) |
