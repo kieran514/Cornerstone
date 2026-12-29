@@ -74,3 +74,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.kv_1338255.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
 | `*.mly_kmm0wgfwty.cbin` | james (Mapillary) | 24 April 2014 | [Mapillary `kMm0WGfWTYLIqT`](https://www.mapillary.com/app/?pKey=2409544739189012) |
 | `*.mly_fqpon1jyqz.cbin` | rsandu (Mapillary) | 31 March 2018 | [Mapillary `FQPON1jYqzAW1B`](https://www.mapillary.com/app/?pKey=284530233146985) |
+| `*.mly_i9loqdxepo.cbin` | mapeadora (Mapillary) | 03 May 2022 | [Mapillary `I9lOqdxEpoJKYP`](https://www.mapillary.com/app/?pKey=1156480861876017) |
