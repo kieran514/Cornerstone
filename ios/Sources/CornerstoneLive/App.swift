@@ -155,7 +155,7 @@ struct Main: View {
     private var status: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
-                Text(t.here == nil ? "–" : wide && t.gpsOff != nil ? String(format: "%.1f m", t.gpsOff!) : String(format: t.error < 2 ? "±%.1f m" : "±%.0f m", t.error)).font(.system(size: 50, weight: .bold)).monospacedDigit().foregroundStyle(locked ? Color.primary : Color.gpsBlue)
+                Text(t.here == nil ? "–" : wide && t.gpsOff != nil ? String(format: "%.1f m", t.gpsOff!) : t.error < 0.5 ? String(format: "±%.0f cm", max(1, t.error * 100)) : String(format: t.error < 2 ? "±%.1f m" : "±%.0f m", t.error)).font(.system(size: 50, weight: .bold)).monospacedDigit().foregroundStyle(locked ? Color.primary : Color.gpsBlue)
                 Spacer(); Label(locked ? "Locked on" : t.source, systemImage: locked ? "square.fill" : "circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(locked ? Color.brick : Color.gpsBlue)
             }
             Text(line).font(.subheadline).foregroundStyle(.secondary)
@@ -170,7 +170,7 @@ struct Main: View {
         if !t.smooth { return "Hard to track here. Move slowly, or find more light." }
         if wide, t.gpsOff != nil { return "GPS is off by about this much here" }
         if t.note.hasPrefix("Server") || t.note.hasPrefix("GPS") || t.note.hasPrefix("Camera") || t.note.hasPrefix("Add CoreML") || t.note.hasPrefix("No S2") || t.note.hasPrefix("No map") || t.note.hasPrefix("This area") { return t.note }
-        return locked ? "\(t.corners) corners match the saved street." : "Point the camera along the road and keep walking."
+        return locked ? "\(t.corners) corners match · map-relative precision (~20–50 cm OSM offset)." : "Point the camera along the road and keep walking."
     }
 
     private var map: some View {

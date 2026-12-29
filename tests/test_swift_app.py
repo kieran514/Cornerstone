@@ -69,6 +69,13 @@ def test_nothing_is_claimed_without_gps(apps): assert apps("fusion", walk()) == 
 def test_perfect_photos_give_the_position(apps): e, o = off(apps, walk(gps=lambda i: (4, 3, 5), vps=lambda i: (0, 0))); assert e[300:].max() < 0.1 and (o[300:, 6] == 2).all() and np.allclose(o[300:, 3], 101.5, atol=0.05) and np.allclose((o[300:, 4] + 180) % 360 - 180, 0, atol=0.5)
 def test_a_wrong_street_is_ignored(apps): e, _ = off(apps, walk(gps=lambda i: (4, 3, 5), vps=lambda i: (25, -10, 40) if i % 6 == 3 else (0, 0))); assert e[300:].max() < 0.2
 def test_vio_carries_on_when_photos_stop(apps): e, o = off(apps, walk(gps=lambda i: (4, 3, 5), vps=lambda i: (0, 0) if i < 60 else None)); assert (e[600:1100] <= o[600:1100, 5]).all() and e[600:1100].max() < 1 and o[1100, 5] > o[600, 5]  # never further off than the error it shows
+def test_fusion_reports_true_cm_precision(apps):
+    """Tightly agreeing VPS fixes must report true cm-level visual consistency (~4-6 cm), not an artificial 20 cm floor,
+    while noisier fixes must report their larger measured RMS."""
+    _, o_tight = off(apps, walk(60, gps=lambda i: (4, 3, 5), vps=lambda i: (0, 0)))
+    assert np.median(o_tight[200:, 5]) < 0.06  # ~4-5 cm on tightly agreeing fixes!
+    _, o_noisy = off(apps, walk(60, gps=lambda i: (4, 3, 5), vps=lambda i: (0.18 if i % 2 else -0.18, 0)))
+    assert np.median(o_noisy[200:, 5]) > 0.14  # reflects real ~18 cm spread!
 def test_gps_noise_is_smoothed(apps): r = np.random.default_rng(0); N = r.normal(0, 5, (200, 2)); e, _ = off(apps, walk(180, gps=lambda i: (*N[i], 5))); assert np.median(e[900:]) < 3 < np.median(np.hypot(*N.T))
 @pytest.mark.parametrize("turn", [0, 1.6, 3.1, -2.4])
 def test_any_starting_direction(apps, turn): e, _ = off(apps, walk(turn=turn, gps=lambda i: (0, 0, 5), vps=lambda i: (0, 0))); assert e[300:].max() < 0.1
