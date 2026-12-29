@@ -43,3 +43,14 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_babto47mg4.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `babto47mg4bd7w`](https://www.mapillary.com/app/?pKey=473129283976904) |
 | `*.mly_325lzg6b5w.cbin` | lvl5 (Mapillary) | 24 September 2017 | [Mapillary `325lzg6b5wfm3e`](https://www.mapillary.com/app/?pKey=1746353148867981) |
 | `*.mly_ntejo0fd4h.cbin` | 4004 (Mapillary) | 10 June 2026 | [Mapillary `nTeJO0Fd4HizYZ`](https://www.mapillary.com/app/?pKey=4024089924553404) |
+| `*.mly_srbyd12zsr.cbin` | laye (Mapillary) | 14 March 2019 | [Mapillary `srbyd12zSRIWYg`](https://www.mapillary.com/app/?pKey=186480486627668) |
+| `*.mly_blihfzsn2v.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `BLIhFZsn2veAxb`](https://www.mapillary.com/app/?pKey=1394397859287045) |
+| `*.mly_uapwaehw4f.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `uapwaehw4fr5v2`](https://www.mapillary.com/app/?pKey=384078726145770) |
+| `*.mly_nnvvicf6l7.cbin` | swinetown (Mapillary) | 14 August 2026 | [Mapillary `NnVvICF6L7WObZ`](https://www.mapillary.com/app/?pKey=1069510922197235) |
+| `*.mly_6aftetebzi.cbin` | RyanBush (Mapillary) | 23 October 2025 | [Mapillary `6AfTetEBziUJIM`](https://www.mapillary.com/app/?pKey=1528121905096210) |
+| `*.mly_6mgcapzi90.cbin` | adam2 (Mapillary) | 08 September 2020 | [Mapillary `6mgcapzi90vdfs`](https://www.mapillary.com/app/?pKey=3951237408285840) |
+| `*.mly_v9mozm114s.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `v9mozm114slxq1`](https://www.mapillary.com/app/?pKey=1636987436690517) |
+| `*.mly_9i2s2eh2vl.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `9i2s2eh2vltz9u`](https://www.mapillary.com/app/?pKey=761855174485353) |
+| `*.mly_8lw4r6h8i6.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `8lw4r6h8i6geng`](https://www.mapillary.com/app/?pKey=1138516390001880) |
+| `*.mly_g5h6b5pst8.cbin` | kjblwk (Mapillary) | 25 June 2018 | [Mapillary `g5H6b5pST8iP_b`](https://www.mapillary.com/app/?pKey=138720791561615) |
+| `*.pmx_553597f524.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `553597f5-2458-`](https://api.panoramax.xyz/#focus=pic&pic=85f973f3-97f4-4e92-932b-455c083f5bd3) |
