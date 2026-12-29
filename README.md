@@ -3,7 +3,9 @@
 **Centimetre-level visual positioning on your iPhone — 100% on-device, photo-free, and built by the community.**
 
 <p align="center">
-  <img src="docs/cornerstone_live_demo.gif" alt="Cornerstone iPhone app locking position and heading to centimetre accuracy on a real Central London street vs. noisy urban GPS" width="100%"/>
+  <img src="docs/cornerstone_live_demo.gif" alt="Cornerstone iPhone app locking position and heading to centimetre accuracy across Central London (Day), Birmingham (Day), and Birmingham (Night · 5-Frame Rig) using live R2 S2 maps vs. noisy urban GPS" width="100%"/>
+  <br/>
+  <sub><i>Real live-mapped UK scenes from Cornerstone's R2 CDN: 1) Central London (Day, Panoramax CC BY-SA 4.0) · 2) Birmingham B4137 (Day, Mapillary CC BY-SA 4.0) · 3) Birmingham real iPhone night walk (5-Frame Rig vs. daytime map).</i></sub>
 </p>
 
 ### The Problem → The Solution

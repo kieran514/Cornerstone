@@ -10,6 +10,7 @@ on:
     paths:
       - 'community_tiles/**'
       - '.github/takedowns.txt'
+      - 'tools/render_live_readme_assets.py'
 
 permissions:
   contents: read
