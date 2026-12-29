@@ -41,7 +41,7 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         guard ARWorldTrackingConfiguration.isSupported else { note = "This iPhone cannot run ARKit"; return }
         if AVCaptureDevice.authorizationStatus(for: .video) == .denied { note = "Camera access denied — enable Camera for Cornerstone in Settings"; return }
         if localCDN {
-            guard !server.isEmpty, let runner = LocalVPSRunner(cdnURLString: server) else { note = "Enter your static map host URL (e.g. https://pub-xxx.r2.dev)"; return }
+            guard !server.isEmpty, let runner = LocalVPSRunner(cdnURLString: server) else { note = "Enter your static map host URL (e.g. https://tiles.kieransaunders.com)"; return }
             self.localVPS = runner
             begin(server, false)
             if !runner.modelsReady { note = "Add CoreML models (run tools/export_coreml_vps.py) — GPS+VIO active" }

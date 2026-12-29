@@ -48,7 +48,7 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             # Fetch live CDN index.json so any PR trying to overwrite an existing live tile fails BEFORE merge!
             LIVE_IDX="/tmp/live_index.json"
-            curl -fsSL --retry 3 "https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/index.json" -o "$LIVE_IDX"
+            curl -fsSL --retry 3 "https://tiles.kieransaunders.com/index.json" -o "$LIVE_IDX"
             # NUL-delimited with quotepath=false -> immune to accented filenames, spaces, and `--files` flag injection!
             git -C submission -c core.quotepath=false diff -z --name-only --diff-filter=ACMR origin/main...HEAD -- community_tiles/ \
               | python -c "import sys; data=sys.stdin.buffer.read(); sys.stdout.buffer.write(b'\x00'.join(b'submission/' + p for p in data.split(b'\x00') if p))" \

@@ -407,7 +407,7 @@ def main() -> None:
     )
 
     payload = {
-        "cdn_url": "https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev",
+        "cdn_url": "https://tiles.kieransaunders.com",
         "repo_url": "https://github.com/kieran514/Cornerstone",
         "colab_url": "https://colab.research.google.com/github/kieran514/Cornerstone/blob/main/notebooks/Cornerstone_Map_Colab.ipynb",
         "summary": {

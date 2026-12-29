@@ -49,7 +49,7 @@ python tools/check_mapping.py
 
    # Pack into S2 level-16 cells using the shared live PQ-32 codebook
    mkdir -p out/$NAME/vps_s2
-   curl -fsSL https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/codebook.bin -o out/$NAME/vps_s2/codebook.bin
+   curl -fsSL https://tiles.kieransaunders.com/codebook.bin -o out/$NAME/vps_s2/codebook.bin
    python vps/tiles.py pack out/$NAME out/$NAME/whole.npz out/$NAME/vps_s2 16 $TAG \
      --features aliked --aspect-look --dedup-m 12 --privacy-zones my_privacy.json
    python vps/tiles.py shrink out/$NAME/vps_s2

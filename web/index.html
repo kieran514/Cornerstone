@@ -264,14 +264,16 @@
         <div class="map-controls">
           <button class="pill-btn active" id="btn-grey">Grey-to-Colour</button>
           <button class="pill-btn" id="btn-color">Standard OSM</button>
-          <button class="pill-btn" id="btn-fit">Fit All Cells</button>
+          <button class="pill-btn" id="btn-bham">Birmingham</button>
+          <button class="pill-btn" id="btn-london">London</button>
+          <button class="pill-btn" id="btn-fit">All UK</button>
         </div>
       </div>
       <div class="map-sidebar">
         <div class="legend">
           <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted)">Legend</div>
           <div class="legend-row"><span class="swatch" style="background:var(--terracotta)"></span> Core mapped S2 cell (<code>@kieran514</code>)</div>
-          <div class="legend-row"><span class="swatch" style="background:var(--gold)"></span> Community Mapillary cell (<code>CC BY-SA 4.0</code>)</div>
+          <div class="legend-row"><span class="swatch" style="background:var(--gold)"></span> Open-street cell (Mapillary / Panoramax / KartaView <code>CC BY-SA 4.0</code>)</div>
           <div class="legend-row"><span class="swatch" style="background:#374151"></span> Unmapped street (open for Pioneers)</div>
         </div>
         <div class="inspector-box" id="cell-inspector">
@@ -540,8 +542,10 @@ function initMap(data) {
   });
 
   const bounds = layerGroup.getBounds();
-  if (bounds.isValid()) map.fitBounds(bounds.pad(0.18));
-  setTimeout(() => { map.invalidateSize(); if (bounds.isValid()) map.fitBounds(bounds.pad(0.18)); }, 200);
+  const bhamBounds = L.latLngBounds([52.42, -1.96], [52.57, -1.78]);
+  const londonBounds = L.latLngBounds([51.495, -0.135], [51.520, -0.075]);
+  map.fitBounds(bhamBounds);
+  setTimeout(() => { map.invalidateSize(); map.fitBounds(bhamBounds); }, 200);
   if (defaultTarget) showCell(defaultTarget.cell, defaultTarget.poly);
 
   document.getElementById("btn-grey").onclick = () => {
@@ -554,15 +558,23 @@ function initMap(data) {
     document.getElementById("btn-color").classList.add("active");
     document.getElementById("btn-grey").classList.remove("active");
   };
+  document.getElementById("btn-bham").onclick = () => map.fitBounds(bhamBounds);
+  document.getElementById("btn-london").onclick = () => map.fitBounds(londonBounds);
   document.getElementById("btn-fit").onclick = () => {
     if (bounds.isValid()) map.fitBounds(bounds.pad(0.18));
   };
 
-  // Optional live CDN sync check (non-blocking)
+  // Live CDN sync (updates hero KPIs + leaderboard automatically on every visit)
   fetch(data.cdn_url + "/index.json").then(r => r.ok ? r.json() : null).then(live => {
     if (live && Array.isArray(live.cells)) {
+      const n = live.cells.length;
+      document.getElementById("stat-cells").textContent = n.toLocaleString();
+      document.getElementById("stat-km").textContent = (n * 0.16).toFixed(1) + " km";
+      if (typeof live.total_mb === "number") {
+        document.getElementById("stat-mb").textContent = live.total_mb.toFixed(1) + " MB";
+      }
       document.getElementById("cdn-sync-status").textContent =
-        `Live CDN verified: ${live.cells.length} cells on R2`;
+        `Live CDN verified: ${n} cells on tiles.kieransaunders.com`;
     }
   }).catch(() => {});
   fetch(data.cdn_url + "/contributors.json").then(r => r.ok ? r.json() : null).then(c => {
