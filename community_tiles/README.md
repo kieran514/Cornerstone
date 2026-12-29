@@ -88,3 +88,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.pmx_c364bda212.cbin` | Peter Bremer (Panoramax) | 02 July 2024 | [Panoramax `c364bda2-129b-`](https://api.panoramax.xyz/#focus=pic&pic=28e835e4-c599-404b-8eec-6efde1f72376) |
 | `*.mly_mufifihi99.cbin` | jris (Mapillary) | 07 September 2019 | [Mapillary `mufifihi99svje`](https://www.mapillary.com/app/?pKey=295606012230132) |
 | `*.mly_wgpbvj6od1.cbin` | erias (Mapillary) | 28 July 2022 | [Mapillary `wgpBVj6oD1KAm9`](https://www.mapillary.com/app/?pKey=1039493340035745) |
+| `*.mly_qbh2egj6vl.cbin` | erias (Mapillary) | 28 July 2022 | [Mapillary `qBH2eGj6vLEkrM`](https://www.mapillary.com/app/?pKey=1031965187761012) |
