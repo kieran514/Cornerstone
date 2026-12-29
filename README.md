@@ -2,22 +2,24 @@
 
 **Open, privacy-first street-level visual localisation — built by the community, running 100% on-device.**
 
-Cornerstone pinpoints your iPhone's exact 6-DoF position and heading on mapped streets using only your camera and compact, photo-free 3D geometric tiles streamed on demand as you walk. No cloud compute, no uploaded photos, and no user tracking.
+Cornerstone pinpoints your iPhone's exact 6-DoF position and heading on mapped streets using only your camera and compact, photo-free 3D geometric tiles streamed on demand as you walk. No cloud compute, no uploaded photos, and no user tracking. If you agree after a walk, the app sends anonymous counts of what matched and what failed ([what exactly](#privacy--honest-limitations)).
 
 <p align="center">
-  <img src="docs/map_growth_3d.gif" alt="Real 3D Cornerstone community map growing route by route" width="100%"/>
+  <img src="https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/map_growth_live.gif" alt="Live Cornerstone community S2 map growing route by route over OpenStreetMap" width="100%"/>
+</p>
+
+<p align="center">
+  <img src="https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/stats_card.svg" alt="Cornerstone live coverage stats and verified Map Pioneers" width="100%"/>
 </p>
 
 ---
 
 ## Community Coverage
 
-Every published street is mapped into photo-free Google S2 level-16 cells (~2.2–3.6 MB/km) and automatically masked around private start/end zones using non-reversible irregular CSPRNG cutouts before publication.
+Every published street is mapped into photo-free Google S2 level-16 cells (~2.2–3.6 MB/km) and automatically masked around private start/end zones before publication. The coverage map and stats card above update automatically from the live CDN whenever a community PR merges.
 
-| Country | Region / City | Mapped Streets | S2 Cells | Status |
-|---|---|---:|---:|---|
-| **United Kingdom** | Birmingham / West Midlands | **11.5 km** *(6 fused routes, off-center masked)* | `73` | Live |
-| **Your City** | *Open a PR in `community_tiles/`!* | — | — | Help us grow |
+- **Map your street for free on Google Colab (T4 GPU, zero local setup):** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kieran514/Cornerstone/blob/main/notebooks/Cornerstone_Map_Colab.ipynb)
+- **Full contributor guide:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · **Interactive Explorer:** [`web/index.html`](web/index.html)
 
 ---
 
@@ -88,6 +90,8 @@ You need Linux, an NVIDIA GPU with 12 GB of memory, and about 30 GB of free disk
 Cornerstone is designed to be **photo-free and static-only**, not cryptographically private:
 - **Zero photos stored or uploaded:** Tiles store only quantized 3D corner offsets (`int16`, 4 mm step), 32-byte PQ-32 descriptors, and view poses. Dynamic objects (people, vehicles) are masked out before packing (`0/87` Birmingham and `0/82` Toulouse people/vehicles re-detected under Pittaluga-style UNet feature inversion, LPIPS `0.879` vs `0.649` unmasked — though pooling ~2,181 corners across adjacent views recovers `12%` rough scene layout, so we report maps as photo-free/static-only rather than uninvertible).
 - **Tile requests reveal coarse location to the host:** Downloading an S2 level-16 tile (~150 × 110 m) reveals to the tile CDN roughly which street block you are querying (the same way loading map tiles reveals your region to a map provider). No device IDs, photos, or trajectories are uploaded.
+- **Anonymous counts, only if you say yes:** the app asks once. If you agree, it sends counts after each walk: for each *mapped* square, how many photos matched, how fast, and whether it was dark; what failed (for example, a download); the phone model, app version and day. It never sends photos, your route, the order or time of the squares, unmapped places you walked, or any ID. The server adds the counts up and keeps no single report. *Ask for this street* sends that one square when you tap it. Settings shows the last report word for word and turns it off.
+- **Walking directions come from Apple Maps:** to lead you to the next square, the app asks Apple for a walking route from where you are, as any app with Apple's maps does.
 - **Residential privacy masking:** `--privacy-zones` supports fixed off-center road-junction bounding boxes (`kind: "box"`, recommended — chosen once and reused across rebuilds so boundaries cannot be averaged across snapshots) as well as OS CSPRNG (`secrets.SystemRandom`) irregular ellipses, making private endpoints significantly harder to infer from public tile boundaries.
 
 ---
@@ -184,4 +188,5 @@ python -m http.server 8132 --bind 127.0.0.1 --directory out
 | **Cornerstone iOS App** (`ios/`) | **GNU GPLv3** *(see [`ios/LICENSE`](ios/LICENSE))* | Open for public privacy audits & personal builds; prohibits closed commercial App Store clones. Official App Store builds are published by the copyright holder. |
 | **Commercial ML Backbones** (`MapAnything-Apache`, `DINOv2-S/14`, `ALIKED-N16`, `LightGlue`) | **Apache-2.0 / BSD-3-Clause** | Used by `--stack commercial` (default) and the iOS app. |
 | **Research Comparison Baseline** (`maploc/`) | **CC-BY-NC-SA 4.0** *(see [`maploc/LICENSE`](maploc/LICENSE))* | Upstream Meta *OrienterNet* retained strictly for academic comparison (`--stack research`); not imported by `--stack commercial` or the iOS app. |
+| **Mapillary tiles** (`*.mly_*.cbin`) | **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)** | Corner maps made from [street photos by adam2 on Mapillary](https://www.mapillary.com/app/?pKey=1805019476326157) (2017), licensed under CC BY-SA. Changed from the originals: only 3D corners, fingerprints and camera poses are kept, no photos. Sources are listed in [`community_tiles/README.md`](community_tiles/README.md#mapillary-sources). |
 | **Map Geometry** | **ODbL / CDLA-Permissive** | OpenStreetMap (`© OpenStreetMap contributors`); compatible with Overture Maps (`CDLA-Permissive`). |
