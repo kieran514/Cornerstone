@@ -3,15 +3,21 @@
 **Centimetre-level visual positioning on your iPhone — 100% on-device, photo-free, and built by the community.**
 
 <p align="center">
-  <img src="docs/cornerstone_live_demo.gif" alt="Cornerstone iPhone app locking position and heading to centimetre accuracy across Central London (Day), Birmingham (Day), and Birmingham (Night · 5-Frame Rig) using live R2 S2 maps vs. noisy urban GPS" width="100%"/>
+  <img src="docs/cornerstone_mapped_so_far.gif" alt="A phone finds itself on a Birmingham street from what its camera sees, with a chart of the typical error: 9 cm in clear weather, 16 cm in rain, 26 cm in snow and 70 cm at night. The view then zooms out to all 241 map squares in Birmingham and London." width="100%"/>
   <br/>
-  <sub><i>Real live-mapped UK scenes from Cornerstone's R2 CDN: 1) Central London (Day, Panoramax CC BY-SA 4.0) · 2) Birmingham B4137 (Day, Mapillary CC BY-SA 4.0) · 3) Birmingham real iPhone night walk (5-Frame Rig vs. daytime map).</i></sub>
+  <sub><i>A replay of a real phone walk in Birmingham, then every square mapped as of 29 December 2026. The walk's photos were matched on a PC. The errors come from a separate test on the <a href="https://www.boreas.utias.utoronto.ca/">Boreas</a> driving dataset (CC BY 4.0): the median over the photos it placed, out of 48 per condition, against survey-grade positions. At night it couldn't place 29% of them. Map © OpenStreetMap contributors.</i></sub>
 </p>
 
 ### The Problem → The Solution
 - **Why GPS fails in cities:** Urban GPS drifts **5–15 m** off the street and phone compasses routinely spin **20–45°** between buildings — making walking directions confusing and AR anchors float in the wrong place.
 - **Why cloud VPS doesn't scale openly:** Existing visual positioning APIs require uploading live camera frames to proprietary servers and paying per-query cloud GPU costs.
 - **How Cornerstone solves both:** Streets are compiled into **~150 KB photo-free binary S2 tiles** (`3D architectural corners + compact PQ-32 fingerprints, 0 stored photos`). Your iPhone downloads only your street's tile once, runs **CoreML (Apple Neural Engine) + 5-frame ARKit VIO** completely offline, snaps position & heading to **`±4–20 cm` map-relative accuracy** in `< 1 s`, draws **3D AR walking arrows**, and lets you anchor **persistent 3D Cairns** on real streets.
+
+<p align="center">
+  <img src="docs/cornerstone_how_it_works.gif" alt="Three steps on the same street: film it, keep only the corners, and a phone finds itself there. Typical error: 9 cm in clear weather, 16 cm in rain, 26 cm in snow and 70 cm at night." width="100%"/>
+  <br/>
+  <sub><i>How it works, on one real street. The errors are from the same Boreas test as above.</i></sub>
+</p>
 
 ---
 
