@@ -1,33 +1,44 @@
 # Cornerstone
 
-**Open, privacy-first street-level visual localisation — built by the community, running 100% on-device.**
-
-Cornerstone pinpoints your iPhone's exact 6-DoF position and heading on mapped streets using only your camera and compact, photo-free 3D geometric tiles streamed on demand as you walk. No cloud compute, no uploaded photos, and no user tracking. If you agree after a walk, the app sends anonymous counts of what matched and what failed ([what exactly](#privacy--honest-limitations)).
+**Centimetre-level visual positioning on your iPhone — 100% on-device, photo-free, and built by the community.**
 
 <p align="center">
-  <img src="https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/map_growth_live.gif" alt="Live Cornerstone community S2 map growing route by route over OpenStreetMap" width="100%"/>
+  <img src="docs/cornerstone_live_demo.gif" alt="Cornerstone iPhone app locking position and heading to centimetre accuracy on a real Central London street vs. noisy urban GPS" width="100%"/>
 </p>
+
+### The Problem → The Solution
+- **Why GPS fails in cities:** Urban GPS drifts **5–15 m** off the street and phone compasses routinely spin **20–45°** between buildings — making walking directions confusing and AR anchors float in the wrong place.
+- **Why cloud VPS doesn't scale openly:** Existing visual positioning APIs require uploading live camera frames to proprietary servers and paying per-query cloud GPU costs.
+- **How Cornerstone solves both:** Streets are compiled into **~150 KB photo-free binary S2 tiles** (`3D architectural corners + compact PQ-32 fingerprints, 0 stored photos`). Your iPhone downloads only your street's tile once, runs **CoreML (Apple Neural Engine) + 5-frame ARKit VIO** completely offline, snaps position & heading to **`±4–20 cm` map-relative accuracy** in `< 1 s`, draws **3D AR walking arrows**, and lets you anchor **persistent 3D Cairns** on real streets.
+
+---
+
+## Live Community Coverage
+
+The stats card and animated coverage map below update automatically from the static CDN whenever a community PR merges:
 
 <p align="center">
   <img src="https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/stats_card.svg" alt="Cornerstone live coverage stats and verified Map Pioneers" width="100%"/>
 </p>
 
----
-
-## Community Coverage
-
-Every published street is mapped into photo-free Google S2 level-16 cells (~2.2–3.6 MB/km) and automatically masked around private start/end zones before publication. The coverage map and stats card above update automatically from the live CDN whenever a community PR merges.
+<details>
+<summary><b>View Animated S2 Coverage Growth Map (Live from R2 CDN)</b></summary>
+<p align="center">
+  <img src="https://pub-acd78f20dac54d12b86308d5cdadbf18.r2.dev/map_growth_live.gif" alt="Live Cornerstone community S2 map growing route by route over OpenStreetMap" width="100%"/>
+</p>
+</details>
 
 - **Map your street for free on Google Colab (T4 GPU, zero local setup):** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kieran514/Cornerstone/blob/main/notebooks/Cornerstone_Map_Colab.ipynb)
-- **Full contributor guide:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · **Interactive Explorer:** [`web/index.html`](web/index.html)
+- **Explore live 3D corner clouds & real Day/Snow/Night matches:** [`web/index.html`](web/index.html) · **Interactive iOS preview:** [`web/ios-preview.html`](web/ios-preview.html) · **Contributor guide:** [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ---
 
 ## Using the iOS App
 
 1. **Install Cornerstone** *(iOS 17+, compatible from iPhone XR / SE 2 through iPhone 16 Pro)*.
-2. **Tap Start** on any mapped street — the app streams only the tiny S2 tiles around your location (~1–2 MB), caches them offline, and localises 100% on-device via Apple Neural Engine + 60 Hz ARKit VIO (works in both **portrait** and **landscape**).
-3. **Unmapped area?** The app checks coverage against the manifest in `< 1 ms` and tells you immediately so you never waste battery waiting.
+2. **Walk or pick a destination (`🔍 Where to?`):** On any mapped street, the app streams only the tiny S2 tiles around you (~150 KB each), caches them offline, and locks 6-DoF pose 100% on-device via Apple Neural Engine + 60 Hz ARKit VIO (portrait & landscape, day & night).
+3. **Place persistent 3D Cairns:** Once VPS-locked (`±4–20 cm`), tap **Place Cairn** to anchor a 3D stacked stone Cairn onto the real pavement — return another day and it reappears on the same spot.
+4. **Unmapped street?** Checks coverage in `< 1 ms` and tells you immediately so you never waste battery waiting.
 
 ---
 

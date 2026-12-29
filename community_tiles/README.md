@@ -15,8 +15,6 @@ Every Pull Request is checked by the validator on `main`:
 A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_brrgiutfou.cbin` | laye | 17 May 2024 | [Mapillary `bRrGiUTFou1QHg7YWNdk5M`](https://www.mapillary.com/app/?pKey=414373681501348) |
 | `*.mly_ad95rsmzaj.cbin` | southglos | 09 February 2026 | [Mapillary `Ad95rsMZaj1LhHwIW36xVY`](https://www.mapillary.com/app/?pKey=907851001780733) |
-| `*.mly_brrgiutfou.cbin` | laye | 17 May 2024 | [Mapillary `bRrGiUTFou1QHg7YWNdk5M`](https://www.mapillary.com/app/?pKey=414373681501348) |
-| `*.mly_353btmyy7z.cbin` | adam2 | 08 September 2020 | [Mapillary `353btmyy7zayivpriffben`](https://www.mapillary.com/app/?pKey=1633660893511415) |
 | `*.mly_353btmyy7z.cbin` | adam2 | 08 September 2020 | [Mapillary `353btmyy7zayivpriffben`](https://www.mapillary.com/app/?pKey=1633660893511415) |
 | `*.mly_jjb0nrza50.cbin` | adam2 | 08 September 2020 | [Mapillary `jjb0nrza5039kldzwts9rc`](https://www.mapillary.com/app/?pKey=2995568107342815) |
 | `*.mly_9p6z6cjkxw.cbin` | adam2 | 08 September 2020 | [Mapillary `9p6z6cjkxwg4xi8f2ci76a`](https://www.mapillary.com/app/?pKey=319507173137400) |
@@ -34,3 +32,5 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_l5pom9lq64.cbin` | adam2 | 08 September 2020 | [Mapillary `l5pom9lq64cj3qdh9f50aj`](https://www.mapillary.com/app/?pKey=1184029758735726) |
 | `*.mly_y7kw53q29p.cbin` | adam2 | 09 July 2020 | [Mapillary `y7kw53q29pr12kvreo3ah7`](https://www.mapillary.com/app/?pKey=114128480744139) |
 | `*.mly_qdv4ux4nfj.cbin` | adam2 | 09 July 2020 | [Mapillary `qdv4ux4nfjs8d15kbe3nmz`](https://www.mapillary.com/app/?pKey=4131363613582477) |
+| `*.pmx_15ef291390.cbin` | Peter Bremer (Panoramax) | 02 July 2024 | [Panoramax `15ef2913-9051-`](https://api.panoramax.xyz/#focus=pic&pic=33d8728d-8041-49a4-bca7-6cada477f74d) |
+| `*.kv_3556669.cbin` | leoaye (Kartaview) | 30 December 2018 | [Kartaview `3556669`](https://kartaview.org/details/3556669/0) |

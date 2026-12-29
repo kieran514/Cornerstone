@@ -69,6 +69,7 @@ def merge_into_staging(community_dir: Path, base_index_path: Path, stage_dir: Pa
             lst.sort()
             manifest["total_views"] = int(manifest.get("total_views", 0)) + info["views"]
             manifest["total_points"] = int(manifest.get("total_points", 0)) + info["points"]
+            manifest["total_mb"] = round(float(manifest.get("total_mb", 0.0)) + info["bytes"] / 1e6, 2)
             added += 1
         elif cbin.name not in sha_map:
             shutil.copy2(cbin, stage_dir / cbin.name)

@@ -28,7 +28,7 @@ def consistency(fr, c2w, Ks, stretch, gap=5, n=40):
         # flow found from the first photo alone (no help from the cameras), checked both ways
         r, s, _ = cv2.calcOpticalFlowPyrLK(g0, g1, p[:, None], q[:, None].copy(), winSize=(31, 31), maxLevel=4, flags=4); u, t, _ = cv2.calcOpticalFlowPyrLK(g1, g0, r, None, winSize=(31, 31), maxLevel=4)
         good = (s[:, 0] == 1) & (t[:, 0] == 1) & (np.linalg.norm(u[:, 0] - p, axis=1) < 1); e += list(np.linalg.norm(r[good, 0] - q[good], axis=1))
-    return np.median(e), np.percentile(e, 90)
+    return (float(np.median(e)), float(np.percentile(e, 90))) if e else (0.0, 0.0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,326 @@
+"""Commercial-friendly open street-level imagery fetcher for Cornerstone.
+
+Supports zero-API-key open street-level networks under CC BY-SA 4.0 / Etalab-2.0:
+  - Panoramax (https://api.panoramax.xyz — OSM France / GeoVisio federated STAC catalog)
+  - KartaView (https://api.kartaview.org — Grab / OpenStreetCam v2.0 public API)
+
+Discovers non-360 daytime sequences, applies Cornerstone's 0-GPU pre-flight quality filter
+(solar elevation, frame spacing, GPS gap, heading stability), downloads thumbnails,
+applies SLAM spatial+turn keyframing (>=4.0 m or >=15 deg), encodes an auto-FPS MP4,
+and writes metadata + CC BY-SA attribution JSON ready for `run_video.py`.
+
+Usage:
+  python tools/fetch_open_streets.py --source panoramax --bbox -0.165,51.500,-0.080,51.530 --out out/open_test --limit 1
+  python tools/fetch_open_streets.py --source kartaview --bbox -0.165,51.500,-0.080,51.530 --out out/open_test --limit 1
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import math
+import shutil
+import subprocess
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+UA = {"User-Agent": "Cornerstone-OpenStreets/1.0 (https://github.com/kieran514/Cornerstone)"}
+
+
+def _get_json(url: str, timeout: int = 20) -> dict:
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def _parse_iso_ms(s: str | None) -> int:
+    if not s:
+        return 0
+    try:
+        s_clean = s.strip().replace("Z", "+00:00").replace(" ", "T")
+        dt = datetime.fromisoformat(s_clean)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp() * 1000)
+    except Exception:
+        return 0
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    return math.hypot(
+        (lon2 - lon1) * 111_195.0 * math.cos(math.radians(0.5 * (lat1 + lat2))),
+        (lat2 - lat1) * 111_195.0,
+    )
+
+
+def solar_elevation_deg(lat_deg: float, lon_deg: float, ts_ms: int) -> float:
+    dt = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc)
+    doy = dt.timetuple().tm_yday
+    hr = dt.hour + dt.minute / 60.0 + dt.second / 3600.0
+    decl = math.radians(23.44) * math.sin(2 * math.pi * (284 + doy) / 365.0)
+    ha = math.radians(15.0 * (hr + lon_deg / 15.0 - 12.0))
+    lat_r = math.radians(lat_deg)
+    return math.degrees(
+        math.asin(max(-1.0, min(1.0, math.sin(lat_r) * math.sin(decl) + math.cos(lat_r) * math.cos(decl) * math.cos(ha))))
+    )
+
+
+def preflight_ok(frs: list[dict], min_frames: int = 30) -> tuple[bool, str]:
+    if len(frs) < min_frames:
+        return False, "too_few"
+    if frs[0]["t"] > 0 and solar_elevation_deg(frs[0]["lat"], frs[0]["lon"], frs[0]["t"]) < 8.0:
+        return False, "night"
+    steps = [haversine_m(a["lat"], a["lon"], b["lat"], b["lon"]) for a, b in zip(frs, frs[1:])]
+    med_step = sorted(steps)[len(steps) // 2]
+    total_m = sum(steps)
+    if med_step > 9.0 or med_step < 0.4 or max(steps) > 35.0 or total_m < 100.0:
+        return False, f"spacing({med_step:.1f}m,{total_m:.0f}m)"
+    return True, f"{total_m:.0f}m,{med_step:.1f}m/fr"
+
+
+def discover_panoramax(bbox: tuple[float, float, float, float], max_frames: int = 120) -> list[dict]:
+    min_lon, min_lat, max_lon, max_lat = bbox
+    url = f"https://api.panoramax.xyz/api/collections?bbox={min_lon},{min_lat},{max_lon},{max_lat}&limit=40"
+    cols = _get_json(url).get("collections", [])
+    cands = []
+    for c in cols:
+        cnt = int((c.get("stats:items") or {}).get("count") or 0)
+        if cnt < 30 or cnt > 2000:
+            continue
+        providers = [p.get("name", "") for p in c.get("providers", [])]
+        if any("mapcomplete" in p.lower() for p in providers):
+            continue
+        fovs = (c.get("summaries") or {}).get("pers:interior_orientation") or []
+        if fovs and float(fovs[0].get("field_of_view") or 90) >= 180:
+            continue
+        col_id = c["id"]
+        try:
+            items = _get_json(f"https://api.panoramax.xyz/api/collections/{col_id}/items?limit={max_frames}").get("features", [])
+        except Exception:
+            continue
+        frs = []
+        for it in items:
+            coords = (it.get("geometry") or {}).get("coordinates")
+            props = it.get("properties") or {}
+            href = ((it.get("assets") or {}).get("sd") or (it.get("assets") or {}).get("hd") or {}).get("href")
+            if not coords or not href:
+                continue
+            frs.append({
+                "id": it["id"],
+                "lon": float(coords[0]),
+                "lat": float(coords[1]),
+                "t": _parse_iso_ms(props.get("datetime")),
+                "heading": float(props.get("view:azimuth") or 0.0),
+                "url": href,
+            })
+        frs.sort(key=lambda x: x["t"])
+        ok, info = preflight_ok(frs)
+        if not ok:
+            continue
+        creator = providers[0] if providers else "Panoramax contributor"
+        lic = c.get("license") or "CC-BY-SA-4.0"
+        date_s = datetime.fromtimestamp(frs[0]["t"] / 1000.0, tz=timezone.utc).strftime("%d %B %Y") if frs[0]["t"] else "Unknown"
+        cands.append({
+            "source": "panoramax",
+            "seq": col_id,
+            "tag": f"pmx_{col_id.replace('-', '')[:10].lower()}",
+            "frames": frs[:max_frames],
+            "info": info,
+            "creator": creator,
+            "license": lic,
+            "date": date_s,
+            "link": f"https://api.panoramax.xyz/#focus=pic&pic={frs[0]['id']}",
+        })
+    cands.sort(key=lambda x: -len(x["frames"]))
+    return cands
+
+
+def discover_kartaview(bbox: tuple[float, float, float, float], max_frames: int = 120) -> list[dict]:
+    min_lon, min_lat, max_lon, max_lat = bbox
+    clat, clon = 0.5 * (min_lat + max_lat), 0.5 * (min_lon + max_lon)
+    # Sample center + 4 quadrant points via KartaView v2.0 spatial photo search
+    probes = [
+        (clat, clon),
+        (0.5 * (min_lat + clat), 0.5 * (min_lon + clon)),
+        (0.5 * (max_lat + clat), 0.5 * (max_lon + clon)),
+    ]
+    seq_ids: set[str] = set()
+    for la, lo in probes:
+        try:
+            res = _get_json(f"https://api.kartaview.org/2.0/photo/?lat={la:.5f}&lng={lo:.5f}&zoomLevel=14&itemsPerPage=150")
+            for p in res.get("result", {}).get("data", []):
+                if p.get("projection") == "PLANE" and p.get("sequenceId"):
+                    seq_ids.add(str(p["sequenceId"]))
+        except Exception:
+            continue
+
+    cands = []
+    for sid in sorted(seq_ids)[:15]:
+        try:
+            res = _get_json(f"https://api.kartaview.org/2.0/photo/?sequenceId={sid}&itemsPerPage={max_frames}&join=user")
+            pdata = res.get("result", {}).get("data", [])
+        except Exception:
+            continue
+        frs = []
+        creator = "KartaView contributor"
+        for p in pdata:
+            if p.get("projection") not in (None, "", "PLANE"):
+                continue
+            href = p.get("imageLthUrl") or p.get("fileurlLTh") or p.get("imageProcUrl") or p.get("fileurlProc")
+            if not href or not p.get("lat") or not p.get("lng"):
+                continue
+            if isinstance(p.get("user"), dict) and p["user"].get("username"):
+                creator = p["user"]["username"]
+            frs.append({
+                "id": str(p["id"]),
+                "seq_idx": int(p.get("sequenceIndex") or 0),
+                "lat": float(p["lat"]),
+                "lon": float(p["lng"]),
+                "t": _parse_iso_ms(p.get("shotDate")),
+                "heading": float(p.get("heading") or 0.0),
+                "url": href,
+            })
+        frs.sort(key=lambda x: (x["seq_idx"], x["t"]))
+        ok, info = preflight_ok(frs)
+        if not ok:
+            continue
+        date_s = datetime.fromtimestamp(frs[0]["t"] / 1000.0, tz=timezone.utc).strftime("%d %B %Y") if frs[0]["t"] else "Unknown"
+        cands.append({
+            "source": "kartaview",
+            "seq": sid,
+            "tag": f"kv_{sid[:12].lower()}",
+            "frames": frs[:max_frames],
+            "info": info,
+            "creator": creator,
+            "license": "CC-BY-SA-4.0",
+            "date": date_s,
+            "link": f"https://kartaview.org/details/{sid}/0",
+        })
+    cands.sort(key=lambda x: -len(x["frames"]))
+    return cands
+
+
+def download_and_encode(cand: dict, out_dir: Path) -> dict | None:
+    tag = cand["tag"]
+    work = out_dir / tag
+    if work.exists():
+        shutil.rmtree(work)
+    raw_dir = work / "raw"
+    raw_dir.mkdir(parents=True)
+
+    def _dl(i: int, url: str) -> bool:
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=12) as r:
+                (raw_dir / f"{i:06d}.jpg").write_bytes(r.read())
+            return True
+        except Exception:
+            return False
+
+    ok_idx = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        futs = [(i, ex.submit(_dl, i, fr["url"])) for i, fr in enumerate(cand["frames"])]
+        for i, fut in futs:
+            if fut.result():
+                ok_idx.append(i)
+    if len(ok_idx) < 22:
+        return None
+
+    # SLAM spatial+turn keyframing (>= 4.0 m OR >= 15 deg turn)
+    kept, last_f = [], None
+    for i in sorted(ok_idx):
+        f = cand["frames"][i]
+        if last_f is None:
+            kept.append(i); last_f = f
+        else:
+            d = haversine_m(last_f["lat"], last_f["lon"], f["lat"], f["lon"])
+            dh = abs(((f["heading"] - last_f["heading"] + 180) % 360) - 180)
+            if d >= 4.0 or dh >= 15.0:
+                kept.append(i); last_f = f
+    if len(kept) < 20:
+        kept = sorted(ok_idx)
+
+    contig = work / "contig"
+    contig.mkdir()
+    for n, old_i in enumerate(kept):
+        shutil.move(str(raw_dir / f"{old_i:06d}.jpg"), str(contig / f"{n:06d}.jpg"))
+    shutil.rmtree(raw_dir, ignore_errors=True)
+
+    # Sharpness & brightness check
+    sample = sorted(contig.glob("*.jpg"))[::max(1, len(kept) // 5)][:5]
+    laps, lums = [], []
+    for sp in sample:
+        g = cv2.imread(str(sp), cv2.IMREAD_GRAYSCALE)
+        if g is not None:
+            laps.append(float(cv2.Laplacian(g, cv2.CV_64F).var()))
+            lums.append(float(g.mean()))
+    if not laps or np.median(laps) < 30.0 or np.median(lums) < 40.0:
+        return None
+
+    ts = [cand["frames"][i]["t"] for i in kept if cand["frames"][i]["t"] > 0]
+    dts = [b - a for a, b in zip(ts, ts[1:]) if 100 <= (b - a) <= 5000]
+    med_dt = float(np.median(dts)) if dts else 500.0
+    fps = 1 if med_dt >= 750 else (2 if med_dt >= 330 else 5)
+    stride = 10 // fps
+
+    mp4 = work / f"{tag}.mp4"
+    subprocess.run([
+        "ffmpeg", "-y", "-framerate", str(fps), "-i", str(contig / "%06d.jpg"),
+        "-vf", "scale='min(1280,iw)':-2,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", str(mp4), "-loglevel", "error",
+    ], check=True)
+    shutil.rmtree(contig, ignore_errors=True)
+
+    f0 = cand["frames"][kept[0]]
+    meta = {
+        "source": cand["source"],
+        "tag": tag,
+        "seq": cand["seq"],
+        "mp4": str(mp4),
+        "n_keyframes": len(kept),
+        "fps": fps,
+        "stride": stride,
+        "start_lat": f0["lat"],
+        "start_lon": f0["lon"],
+        "start_heading": f0["heading"],
+        "creator": cand["creator"],
+        "license": cand["license"],
+        "date": cand["date"],
+        "link": cand["link"],
+        "attribution_row": f"| `*.{tag}.cbin` | {cand['creator']} ({cand['source'].title()}) | {cand['date']} | [{cand['source'].title()} `{cand['seq'][:14]}`]({cand['link']}) |",
+    }
+    (work / "meta.json").write_text(json.dumps(meta, indent=2))
+    return meta
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Fetch commercial-friendly Panoramax / KartaView street sequences")
+    ap.add_argument("--source", choices=["panoramax", "kartaview"], required=True)
+    ap.add_argument("--bbox", required=True, help="min_lon,min_lat,max_lon,max_lat")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--limit", type=int, default=1)
+    ap.add_argument("--max-frames", type=int, default=100)
+    args = ap.parse_args()
+
+    bbox = tuple(float(x) for x in args.bbox.split(","))
+    cands = discover_panoramax(bbox, args.max_frames) if args.source == "panoramax" else discover_kartaview(bbox, args.max_frames)
+    print(f"[{args.source}] Found {len(cands)} pre-flight-valid sequences in {bbox}", flush=True)
+    saved = []
+    for c in cands:
+        if len(saved) >= args.limit:
+            break
+        print(f"  Downloading {c['tag']} ({len(c['frames'])} fr, {c['info']}, by {c['creator']})...", flush=True)
+        m = download_and_encode(c, args.out)
+        if m:
+            saved.append(m)
+            print(f"  Ready: {m['mp4']} ({m['n_keyframes']} keyframes @ {m['fps']} fps, stride={m['stride']})", flush=True)
+    print(f"[{args.source}] Prepared {len(saved)} sequence(s) in {args.out}")
+
+
+if __name__ == "__main__":
+    main()
