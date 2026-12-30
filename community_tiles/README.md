@@ -128,3 +128,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_afqqru3p_s2.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `afqqru3pj4y4r5`](https://www.mapillary.com/app/?pKey=754193698792717) |
 | `*.mly_69k4l2x3_s0.cbin` | chrisw100 (Mapillary) | 28 May 2019 | [Mapillary `69k4l2x34l9ku3`](https://www.mapillary.com/app/?pKey=824845058385113) |
 | `*.mly_zotq2iox_s0.cbin` | southglos (Mapillary) | 09 February 2026 | [Mapillary `ZoTQ2IOXemE6Lk`](https://www.mapillary.com/app/?pKey=4083573978639723) |
+| `*.mly_ad95rsmz_s0.cbin` | southglos (Mapillary) | 09 February 2026 | [Mapillary `Ad95rsMZaj1LhH`](https://www.mapillary.com/app/?pKey=1394770788584754) |
