@@ -1,7 +1,8 @@
 """Build `contributors.json` (Map Pioneers leaderboard) strictly from merged `.cbin` tiles.
 
 Counts ONLY verified S2 level-16 cells present in the live `index.json` / CDN directory
-(never unmapped raw recordings).
+(never unmapped raw recordings). Views and points come from `tile_stats` in `index.json`, or from the tiles in the CDN directory.
+A contributor with a tile that has neither gets no `views` and `points`, rather than a total that is too low.
 
 Usage:
   python tools/build_contributors.py out/mobile_cdn_public --out out/mobile_cdn_public/contributors.json
@@ -35,15 +36,21 @@ def _tag_to_handle(filename: str, community_owners: dict[str, str]) -> str:
     return f"@{prefix}" if prefix else "@community"
 
 
-def _peek_cbin_counts(path: Path) -> tuple[int, int]:
-    """Read (n_views, n_pts) from a `.cbin` header without parsing full descriptors."""
+def owners_by_folder(community_dir: Path | None) -> dict[str, str]:
+    """Tile name -> GitHub handle, from `community_tiles/<handle>/*.cbin`."""
+    rels = [p.relative_to(community_dir) for p in sorted(community_dir.rglob("*.cbin"))] if community_dir and community_dir.is_dir() else []
+    return {r.name: r.parts[0] for r in rels if len(r.parts) >= 2}
+
+
+def _peek_cbin_counts(path: Path) -> tuple[int, int, int]:
+    """Read (n_views, n_pts, file size) from a `.cbin` header without parsing full descriptors. Zeros if it is not a tile."""
     if not path.exists() or path.stat().st_size < HEADER_SIZE:
-        return 0, 0
-    raw = path.read_bytes()[:HEADER_SIZE]
+        return 0, 0, 0
+    raw = path.read_bytes()
     magic, ver, n_views, n_pts = struct.unpack_from("<4s3I", raw, 0)
     if magic != b"CS2B" or ver != 1:
-        return 0, 0
-    return int(n_views), int(n_pts)
+        return 0, 0, 0
+    return int(n_views), int(n_pts), len(raw)
 
 
 def build_contributors(
@@ -54,44 +61,43 @@ def build_contributors(
     manifest = json.loads(index_path.read_text())
     files_by_cell: dict[str, list[str]] = manifest.get("files", {})
 
-    # Map filename -> GitHub handle from `community_tiles/<handle>/*.cbin`
-    community_owners: dict[str, str] = {}
-    if community_dir and community_dir.is_dir():
-        for cbin in sorted(community_dir.rglob("*.cbin")):
-            rel = cbin.relative_to(community_dir)
-            if len(rel.parts) >= 2:
-                community_owners[cbin.name] = rel.parts[0]
+    stats: dict[str, dict] = manifest.get("tile_stats", {})
+    community_owners = owners_by_folder(community_dir)
 
     by_handle: dict[str, dict] = {}
     for cell, names in files_by_cell.items():
         for name in names:
-            handle = _tag_to_handle(name, community_owners)
+            s = stats.get(name, {})
+            handle = s.get("by") or _tag_to_handle(name, community_owners)
             rec = by_handle.setdefault(
                 handle,
-                {"handle": handle, "cells_set": set(), "tiles": 0, "views": 0, "points": 0},
+                {"handle": handle, "cells_set": set(), "tiles": 0, "views": 0, "points": 0, "uncounted": 0},
             )
             rec["cells_set"].add(cell)
             rec["tiles"] += 1
-            if tiles_dir:
-                v, pts = _peek_cbin_counts(tiles_dir / name)
-                rec["views"] += v
-                rec["points"] += pts
+            v, pts = s.get("views", 0), s.get("points", 0)
+            if not v and tiles_dir:
+                v, pts, _ = _peek_cbin_counts(tiles_dir / name)
+            rec["views"] += v
+            rec["points"] += pts
+            rec["uncounted"] += not v
 
     pioneers = []
     for rec in by_handle.values():
         n_cells = len(rec["cells_set"])
+        if rec["uncounted"]:
+            print(f"::warning::{rec['handle']}: no counts for {rec['uncounted']} tiles, so their views and points are left out")
         pioneers.append(
             {
                 "handle": rec["handle"],
                 "cells": n_cells,
                 "km": round(n_cells * KM_PER_CELL, 2),
                 "tiles": rec["tiles"],
-                "views": rec["views"],
-                "points": rec["points"],
+                **({} if rec["uncounted"] else {"views": rec["views"], "points": rec["points"]}),
             }
         )
 
-    pioneers.sort(key=lambda r: (-r["cells"], -r["views"], r["handle"]))
+    pioneers.sort(key=lambda r: (-r["cells"], -r.get("views", 0), r["handle"]))
     return {
         "kind": "cornerstone-pioneers-v1",
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

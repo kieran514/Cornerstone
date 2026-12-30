@@ -13,6 +13,8 @@ on:
       - 'tools/render_live_readme_assets.py'
       - 'tools/render_mapped_so_far.py'
       - 'docs/mapped_so_far/**'
+      - 'tools/merge_cdn_index.py'
+      - 'tools/build_contributors.py'
 
 permissions:
   contents: read
@@ -92,7 +94,13 @@ jobs:
           mkdir -p /tmp/r2_base /tmp/r2_stage
           # Fail HARD if live index.json cannot be downloaded — never risk wiping live cells!
           rclone copyto r2:cornerstone-tiles/index.json /tmp/r2_base/index.json --s3-no-check-bucket
-          python tools/merge_cdn_index.py community_tiles /tmp/r2_base/index.json /tmp/r2_stage
+          # Some live tiles are not in the repo. Download those the index has no counts for (all of them once, then none), so the totals are right
+          mkdir -p /tmp/r2_live
+          python tools/merge_cdn_index.py community_tiles /tmp/r2_base/index.json --list-uncounted > /tmp/uncounted.txt
+          if [ -s /tmp/uncounted.txt ] && ! timeout 120 rclone copy r2:cornerstone-tiles /tmp/r2_live --files-from /tmp/uncounted.txt --s3-no-check-bucket --transfers 16; then
+            echo "::warning::Some live tiles could not be downloaded to count them"
+          fi
+          python tools/merge_cdn_index.py community_tiles /tmp/r2_base/index.json /tmp/r2_stage --live-dir /tmp/r2_live
           # Upload immutable .cbin tiles with 24h cache first
           rclone copy /tmp/r2_stage/ r2:cornerstone-tiles \
             --include "*.cbin" \
