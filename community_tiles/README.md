@@ -150,3 +150,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_ii7fvkju_s1.cbin` | adam2 (Mapillary) | 16 June 2017 | [Mapillary `ii7fvkju0hy4s2`](https://www.mapillary.com/app/?pKey=4438325992864216) |
 | `*.mly_nmjddq1u_s1.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=299147661808388) |
 | `*.mly_nmjddq1u_s2.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=176540937666824) |
+| `*.mly_nmjddq1u_s5.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=206969060977420) |
