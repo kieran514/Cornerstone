@@ -118,3 +118,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_f3oa2wp5_s1.cbin` | adam2 (Mapillary) | 28 April 2017 | [Mapillary `F3OA2wp5jDNEZB`](https://www.mapillary.com/app/?pKey=957393535090484) |
 | `*.mly_m36tjxon_s0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `m36tjxONRhLvno`](https://www.mapillary.com/app/?pKey=1709567309780882) |
 | `*.mly_4cf1ieip_s0.cbin` | adam2 (Mapillary) | 21 August 2019 | [Mapillary `4cf1ieipdhvcki`](https://www.mapillary.com/app/?pKey=759141144723927) |
+| `*.mly_qdv4ux4n_s0.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `qdv4ux4nfjs8d1`](https://www.mapillary.com/app/?pKey=497659804716682) |
