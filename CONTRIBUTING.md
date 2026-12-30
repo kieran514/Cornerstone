@@ -36,7 +36,7 @@ python tools/check_mapping.py
    ```bash
    NAME=high_street
    HANDLE=your-github-handle
-   TAG=${HANDLE}_high_street
+   TAG=$(echo ${HANDLE}_walk01 | tr A-Z a-z)   # lowercase; a new one for every recording, and no street name
 
    # App recording folder (uses iPhone GPS + ARKit VIO — most accurate):
    python run_video.py --recording path/to/$NAME --stride 8
@@ -55,13 +55,14 @@ python tools/check_mapping.py
    python vps/tiles.py shrink out/$NAME/vps_s2
 
    # Export into your contributor folder
+   rm -f community_tiles/$HANDLE/*.$TAG.cbin   # leftovers of an earlier try
    python tools/export_mobile_tiles.py out/$NAME/vps_s2 community_tiles/$HANDLE
    rm -f community_tiles/$HANDLE/index.json community_tiles/$HANDLE/codebook.bin
    ```
 
 3. **Verify before opening a Pull Request:**
    ```bash
-   python tools/verify_cbin.py community_tiles --require-prefix
+   python tools/verify_cbin.py community_tiles --require-prefix --files community_tiles/$HANDLE/*.$TAG.cbin
    ```
 
 Every PR runs `tools/verify_cbin.py` from trusted `main`:
