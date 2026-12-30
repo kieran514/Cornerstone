@@ -165,3 +165,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_hyrckyvt_s0.cbin` | techie2000 (Mapillary) | 11 May 2020 | [Mapillary `hyrckyvtfbw9wz`](https://www.mapillary.com/app/?pKey=1076292696228057) |
 | `*.mly_uszlc7by_s0.cbin` | laye (Mapillary) | 17 October 2019 | [Mapillary `USZLC7byiZNVGy`](https://www.mapillary.com/app/?pKey=294344255361065) |
 | `*.mly_l5ghr0vr_s0.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `l5ghr0vr36zvm7`](https://www.mapillary.com/app/?pKey=1423160564699396) |
+| `*.mly_9ottcqmc_s1.cbin` | adam2 (Mapillary) | 27 June 2017 | [Mapillary `9ottcqmczuonii`](https://www.mapillary.com/app/?pKey=287984489569738) |
