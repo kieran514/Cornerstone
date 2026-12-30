@@ -120,7 +120,7 @@ def drive(d, seed, tag="bothsm", every=None):
 def with_track(P, chunk, z, when, points, search=30.0, fps=10.0, spread=GPS):
     """A real drive: P camera poses at `fps`, chunk per photo, z the smoothed filter (frame, x, y, share), GPS `points` (metres) at `when` seconds after photo 0.
     The phone's and the logger's clocks differ: the shift whose GPS track fits the camera's movement and the street-map route best is used. -> z with x, y replaced, a report"""
-    from navigate import planar
+    from pf_core import planar
     fr = z["frame"]; M = [planar(P, a, b) for a, b in zip(fr[:-1], fr[1:])]; delta = np.array([m[0] for m in M]).reshape(-1, 2); turn = np.deg2rad([wrap_deg(float(m[1])) for m in M]); join = np.diff(chunk[fr]) != 0; t = fr / fps
 
     def at(late):  # GPS at the photos kept, no further than 1.5 s from a real point

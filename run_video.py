@@ -406,7 +406,10 @@ def main():
         "orienternet": "OrienterNet BEV",
     }[a.ground]
     print(f"3/5 Finding the position on OpenStreetMap ({ground_label})", flush=True)
-    import navpf3 as nf
+    if a.ground == "autocompass":
+        import pf_core as nf
+    else:
+        import navpf3 as nf
 
     nf.SPEED = SPEEDS[a.mode]
     cache = ROOT / "cache"

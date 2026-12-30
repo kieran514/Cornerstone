@@ -754,7 +754,7 @@ final class LocalArea {
         gCam: [Double],
         gpsLat: Double, gpsLon: Double,
         codebook: Codebook,
-        sureMin: Int = 20,
+        sureMin: Int = 26,
         maxGpsDiffM: Double = 60.0,
         imageWidth: Double = 0,
         imageHeight: Double = 0,

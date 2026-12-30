@@ -18,7 +18,7 @@ No map of your street yet? Cornerstone compares what the camera sees with the ro
 | **Cornerstone, street not mapped** | Streets with OpenStreetMap data | **3.7 m** | **3°** |
 | **Cornerstone, street mapped** | [Mapped squares](#live-community-coverage) | **9 cm** clear, 16 cm rain, 26 cm snow, 70 cm night | **0.1°** clear and rain, 0.3° snow and night |
 
-<sub><i>First two rows: replays of four real walks in London and Birmingham on a PC, with city-level GPS and compass error added by simulation. With milder GPS error (4.3 m), it got to 2.8 m. This mode hasn't been measured live on a phone yet. Last row: the separate Boreas test described above, over the photos it placed. <a href="#unmapped-streets">How this was tested, and its limits</a>.</i></sub>
+<sub><i>First two rows: replays of four real walks in London and Birmingham on a PC, with city-level GPS and compass error added by simulation. With milder GPS error (4.3 m), it got to 2.8 m. This mode hasn't been measured live on a phone yet. Last row: the separate Boreas test described above, over the photos it placed. "Centimetres" is how precisely a photo locks onto a tile; how precisely a tile itself sits on Earth is limited by GPS and OpenStreetMap to a few metres. <a href="#unmapped-streets">How this was tested, and its limits</a>.</i></sub>
 
 ### The Problem → The Solution
 - **Why GPS fails in cities:** Urban GPS drifts **5–15 m** off the street and phone compasses routinely spin **20–45°** between buildings — making walking directions confusing and AR anchors float in the wrong place.
@@ -241,10 +241,10 @@ python -m http.server 8132 --bind 127.0.0.1 --directory out
 
 | Component | License | Notes |
 |---|---|---|
-| **Cornerstone Core & Mapping Engine** (`tools/`, `vps/`, `tests/`, Compass weights) | **Apache-2.0** *(see [`LICENSE`](LICENSE))* | Uses Apache-2.0 / BSD-3 weights (`MapAnything-Apache`, Compass, `DINOv2`, `ALIKED`). The step that places a new map on OpenStreetMap still imports helper code from `maploc/` (see below); the iOS app and `.cbin` runtime contain zero `maploc/` code. |
+| **Cornerstone Core & Mapping Engine** (`tools/`, `vps/`, `tests/`, Compass weights) | **Apache-2.0** *(see [`LICENSE`](LICENSE))* | Uses Apache-2.0 / BSD-3 weights (`MapAnything-Apache`, Compass, `DINOv2`, `ALIKED`). `--stack commercial`, the iOS app, and the `.cbin` runtime import zero `maploc/` code. |
 | **Cornerstone iOS App** (`ios/`) | **GNU GPLv3** *(see [`ios/LICENSE`](ios/LICENSE))* | Open for public privacy audits & personal builds; prohibits closed commercial App Store clones. Official App Store builds are published by the copyright holder. |
 | **Commercial ML Backbones** (`MapAnything-Apache`, `DINOv2-S/14`, `ALIKED-N16`, `LightGlue`) | **Apache-2.0 / BSD-3-Clause** | Used by `--stack commercial` (default) and the iOS app. |
-| **Research Comparison Baseline** (`maploc/`) | **CC-BY-NC** *(non-commercial, see [`maploc/LICENSE`](maploc/LICENSE))* | Upstream Meta *OrienterNet*, kept for academic comparison (`--stack research`). Its weights are not used by `--stack commercial`, but some of its helper code still is, when a new map is placed on OpenStreetMap. The iOS app and the tiles contain none of it. |
+| **Research Comparison Baseline** (`maploc/`) | **CC-BY-NC** *(non-commercial, see [`maploc/LICENSE`](maploc/LICENSE))* | Upstream Meta *OrienterNet*, kept strictly for academic comparison (`--stack research`). Not imported or used by `--stack commercial`, the iOS app, or the `.cbin` tiles. |
 | **Open Street Tiles** (`*.mly_*.cbin`, `*.pmx_*.cbin`, `*.kv_*.cbin`) | **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)** | Corner maps derived from open street imagery on Mapillary, Panoramax, and KartaView (`CC BY-SA 4.0`). Changed from the originals: only 3D corners, fingerprints, and camera poses are kept — zero photos. Full attribution is listed in [`community_tiles/README.md`](community_tiles/README.md). |
 | **Map Geometry** | **ODbL / CDLA-Permissive** | OpenStreetMap (`© OpenStreetMap contributors`); compatible with Overture Maps (`CDLA-Permissive`). |
 
