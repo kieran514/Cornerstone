@@ -170,3 +170,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_k397y4s1_s1.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `k397y4s10xx89h`](https://www.mapillary.com/app/?pKey=870690237138662) |
 | `*.mly_ycpesboc_s0.cbin` | mr1 (Mapillary) | 31 August 2026 | [Mapillary `yCpeSbOcJ5QmTG`](https://www.mapillary.com/app/?pKey=2155784542025871) |
 | `*.mly_l5ghr0vr_s1.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `l5ghr0vr36zvm7`](https://www.mapillary.com/app/?pKey=1812076225630299) |
+| `*.mly_fcmf3ozr_s0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `FCMf3ozrGkcQDh`](https://www.mapillary.com/app/?pKey=842251264201116) |
