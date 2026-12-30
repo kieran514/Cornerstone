@@ -132,3 +132,17 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_qzp3zrej_s0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `qZp3zrej6tvYHN`](https://www.mapillary.com/app/?pKey=851001693203619) |
 | `*.mly_9i2s2eh2_s0.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `9i2s2eh2vltz9u`](https://www.mapillary.com/app/?pKey=314296123561730) |
 | `*.mly_pjfnlt1c_s1.cbin` | adam2 (Mapillary) | 15 November 2018 | [Mapillary `pjfnlt1c2plgk0`](https://www.mapillary.com/app/?pKey=318699379687245) |
+| `*.mly_rv1x4z6w_s0.cbin` | adam2 (Mapillary) | 24 January 2018 | [Mapillary `rv1x4z6wz00b54`](https://www.mapillary.com/app/?pKey=1477928985932227) |
+| `*.mly_69k4l2x3_s1.cbin` | chrisw100 (Mapillary) | 28 May 2019 | [Mapillary `69k4l2x34l9ku3`](https://www.mapillary.com/app/?pKey=129231915835243) |
+| `*.mly_gbvhvuuc_s1.cbin` | adam2 (Mapillary) | 16 February 2017 | [Mapillary `gBVHVUUcBgRdx9`](https://www.mapillary.com/app/?pKey=1991443581014533) |
+| `*.mly_lsa9hp73_s0.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `lsa9hp73quyhun`](https://www.mapillary.com/app/?pKey=311422473724273) |
+| `*.mly_qdv4ux4n_s1.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `qdv4ux4nfjs8d1`](https://www.mapillary.com/app/?pKey=461861598222097) |
+| `*.mly_39ao4hrq_s0.cbin` | tallguy (Mapillary) | 31 May 2025 | [Mapillary `39AO4HRQFflubc`](https://www.mapillary.com/app/?pKey=1049202616695837) |
+| `*.mly_gnj7dc9y_s2.cbin` | laye (Mapillary) | 07 August 2018 | [Mapillary `GNj7dc9yR5eDk9`](https://www.mapillary.com/app/?pKey=737551520224378) |
+| `*.mly_ipfaq1uc_s1.cbin` | tallguy (Mapillary) | 31 May 2025 | [Mapillary `iPfAQ1UcbwHFDV`](https://www.mapillary.com/app/?pKey=1068128888558567) |
+| `*.mly_gnj7dc9y_s0.cbin` | laye (Mapillary) | 07 August 2018 | [Mapillary `GNj7dc9yR5eDk9`](https://www.mapillary.com/app/?pKey=455930628805912) |
+| `*.mly_ii7fvkju_s0.cbin` | adam2 (Mapillary) | 16 June 2017 | [Mapillary `ii7fvkju0hy4s2`](https://www.mapillary.com/app/?pKey=1810079082485618) |
+| `*.mly_nmjddq1u_s4.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=206969060977420) |
+| `*.mly_yms50dup_s0.cbin` | 4004 (Mapillary) | 10 June 2026 | [Mapillary `yMS50duP9ctb3C`](https://www.mapillary.com/app/?pKey=2216460052530794) |
+| `*.mly_ipfaq1uc_s0.cbin` | tallguy (Mapillary) | 31 May 2025 | [Mapillary `iPfAQ1UcbwHFDV`](https://www.mapillary.com/app/?pKey=746619231047902) |
+| `*.mly_xb4rjaow_s1.cbin` | adam2 (Mapillary) | 04 September 2019 | [Mapillary `xb4rjaow7obsvq`](https://www.mapillary.com/app/?pKey=1373205793052116) |
