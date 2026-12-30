@@ -136,3 +136,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_69k4l2x3_s1.cbin` | chrisw100 (Mapillary) | 28 May 2019 | [Mapillary `69k4l2x34l9ku3`](https://www.mapillary.com/app/?pKey=129231915835243) |
 | `*.mly_gbvhvuuc_s1.cbin` | adam2 (Mapillary) | 16 February 2017 | [Mapillary `gBVHVUUcBgRdx9`](https://www.mapillary.com/app/?pKey=1991443581014533) |
 | `*.mly_lsa9hp73_s0.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `lsa9hp73quyhun`](https://www.mapillary.com/app/?pKey=311422473724273) |
+| `*.mly_qdv4ux4n_s1.cbin` | adam2 (Mapillary) | 09 July 2020 | [Mapillary `qdv4ux4nfjs8d1`](https://www.mapillary.com/app/?pKey=461861598222097) |
