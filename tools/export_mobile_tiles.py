@@ -38,6 +38,12 @@ def export_dir(src_dir: Path, dst_dir: Path) -> dict:
     cb_bytes = struct.pack("<3I", M, K, sub) + np.ascontiguousarray(book, dtype="<f4").tobytes()
     (dst_dir / "codebook.bin").write_bytes(cb_bytes)
 
+    # Tiles an earlier export of the same drives left here, which may lie inside a privacy zone added since
+    drives = {p.stem.partition(".")[2] for p in src_dir.glob("*.npz")}
+    for old in dst_dir.glob("*.cbin"):
+        if old.stem.partition(".")[2] in drives:
+            old.unlink()
+
     files_by_cell: dict[str, list[str]] = {}
     sha256_map: dict[str, str] = {"codebook.bin": hashlib.sha256(cb_bytes).hexdigest()}
     total_views = 0

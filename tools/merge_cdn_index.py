@@ -3,7 +3,7 @@ Hardened against accidental wipes:
   - Fails hard if base `index.json` is missing or invalid (never starts from empty manifest).
   - Refuses to overwrite existing live filenames with different bytes.
   - Refuses to publish fewer S2 cells than currently live (unless explicitly listed in takedowns.txt).
-  - Supports explicit revocations via `community_tiles/takedowns.txt`.
+  - Supports explicit revocations via `.github/takedowns.txt`: one tile name a line, `#` starts a comment.
 """
 from __future__ import annotations
 
@@ -16,7 +16,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
-from verify_cbin import verify_cbin
+from verify_cbin import TOKEN_RE, verify_cbin
+
+
+def read_takedowns(path: Path) -> set[str]:
+    """Tile names to remove. A line that cannot be a tile stops the run: skipping it would leave the tile public without a word."""
+    names: set[str] = set()
+    for n, line in enumerate(path.read_text().splitlines() if path.exists() else [], 1):
+        name = line.split("#", 1)[0].strip().rsplit("/", 1)[-1].lower()
+        if name and not TOKEN_RE.match(name):
+            raise RuntimeError(f"{path.name} line {n}: {name!r} is not a tile name (<cell>.<tag>.cbin)")
+        if name:
+            names.add(name)
+    return names
 
 
 def merge_into_staging(community_dir: Path, base_index_path: Path, stage_dir: Path, takedown_file: Path | None = None) -> dict:
@@ -32,12 +44,7 @@ def merge_into_staging(community_dir: Path, base_index_path: Path, stage_dir: Pa
 
     # 1. Process explicit maintainer-only takedowns (.github/takedowns.txt, protected by CODEOWNERS)
     td_path = takedown_file if takedown_file is not None else (ROOT / ".github/takedowns.txt")
-    takedowns: set[str] = set()
-    if td_path.exists():
-        for line in td_path.read_text().splitlines():
-            s = line.strip()
-            if s and not s.startswith("#"):
-                takedowns.add(s)
+    takedowns = read_takedowns(td_path)
 
     removed_tiles = []
     if takedowns:
@@ -76,15 +83,17 @@ def merge_into_staging(community_dir: Path, base_index_path: Path, stage_dir: Pa
         sha_map[cbin.name] = info["sha256"]
 
     new_cells = sorted(files_map.keys())
-    if len(new_cells) < old_cell_count and not takedowns:
+    gone = {k for k in manifest["files"] if k not in files_map}
+    if len(new_cells) < old_cell_count - len(gone):
         raise RuntimeError(f"Refusing to publish: cell count dropped {old_cell_count} -> {len(new_cells)} without takedowns.txt")
 
     manifest["cells"] = new_cells
     manifest["files"] = {k: sorted(v) for k, v in sorted(files_map.items())}
     manifest["sha256"] = sha_map
     (stage_dir / "index.json").write_text(json.dumps(manifest, indent=2))
-    if removed_tiles:
-        (stage_dir / ".takedowns_applied").write_text("\n".join(sorted(set(removed_tiles))) + "\n")
+    # Every name, every time: a deletion that failed last time is then tried again
+    if takedowns:
+        (stage_dir / ".takedowns_applied").write_text("\n".join(sorted(takedowns)) + "\n")
     print(f"Merged +{added} new tiles (-{len(removed_tiles)} takedowns) -> {len(new_cells)} total S2 cells in {stage_dir / 'index.json'}")
     return manifest
 

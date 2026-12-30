@@ -170,6 +170,17 @@ def test_rejects_filename_overwrite_and_requires_prefix(tmp_path):
         verify_directory(contrib_dir, only_files=[contrib_p], existing_index=live_dir / "index.json", require_prefix=True)
 
 
+@pytest.mark.parametrize("folder,ok", [("contributor1", True), ("Some-One", True), ("<img src=x onerror=alert(1)>", False), ("your_github_handle", False), ("-a", False), ("a--b", False), ("a" * 40, False), ("a\n", False)])
+def test_contributor_folder_must_be_a_github_name(tmp_path, folder, ok):
+    """The folder is shown as the contributor's name on the website and in the app."""
+    d, p = _make_valid_bundle(tmp_path, subdir=folder)
+    if ok:
+        assert verify_directory(d, only_files=[p], require_prefix=True) == 0
+    else:
+        with pytest.raises(ValueError, match="GitHub username"):
+            verify_directory(d, only_files=[p], require_prefix=True)
+
+
 def test_merge_refuses_missing_base_index_and_supports_takedown(tmp_path):
     live_dir, live_p = _make_valid_bundle(tmp_path / "live")
     contrib_dir, _ = _make_valid_bundle(tmp_path / "pr", lat=52.49, lon=-1.88, subdir="alice")

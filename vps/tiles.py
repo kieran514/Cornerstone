@@ -90,6 +90,8 @@ def load_privacy_zones(path, rng=None, lock=True):
     locks_changed = False
     for z in raw:
         if z.get("kind") == "box":
+            if not (float(z["min_lat"]) < float(z["max_lat"]) and float(z["min_lon"]) < float(z["max_lon"])):  # also catches NaN
+                raise ValueError("a privacy box would hide nothing: min_lat must be below max_lat, and min_lon below max_lon (-1.90 is below -1.89)")
             zones.append({
                 "kind": "box",
                 "min_lat": float(z["min_lat"]), "max_lat": float(z["max_lat"]),
@@ -226,6 +228,8 @@ def filter_views_privacy_and_dedup(C, o, out_dir, drive="", privacy_zones=None, 
     if privacy_zones:
         in_priv = mask_privacy_points(lat, lon, privacy_zones)
         stats["dropped_privacy"] = int((keep & in_priv).sum())
+        if not in_priv.any():
+            print("WARNING: your privacy zones hide none of this recording. Check their coordinates if it passes a place you want hidden.", flush=True)
         keep &= ~in_priv
 
     # 3. Same-direction overlap deduplication against already-packed cells (never drops opposite directions!)
@@ -251,6 +255,13 @@ def filter_views_privacy_and_dedup(C, o, out_dir, drive="", privacy_zones=None, 
     return keep, stats
 
 
+def forget(out, drive=""):
+    """Remove the cells an earlier run of the same drive left here. Without this, cells wholly inside a privacy zone added since would stay."""
+    old = [f for f in out.glob("*.npz") if f.stem.partition(".")[2] == drive]
+    for f in old: f.unlink()
+    return len(old)
+
+
 def pack(scene, whole, out, level=16, drive="", small=True, extractor="superpoint", aspect_look=True, keep=None, privacy_zones=None, trim_ends_m=0.0, dedup_m=0.0, dedup_deg=45.0):
     from vps.build_map import load_scene_frames
     from vps.nearby import Eyes
@@ -264,6 +275,7 @@ def pack(scene, whole, out, level=16, drive="", small=True, extractor="superpoin
     for i, T in enumerate(C):
         if view_keep[i]:
             cells.setdefault(s2.cell(o["lat0"] + T[1, 3] / o["ky"], o["lon0"] + T[0, 3] / o["kx"], level), []).append(i)
+    forget(out, drive)
     for c, I in cells.items():
         q = np.mean(s2.corners(c), 0); at = np.array([(q[1] - o["lon0"]) * o["kx"], (q[0] - o["lat0"]) * o["ky"], round(C[I, 2, 3].mean())]); P = C[I].copy(); P[:, :3, 3] -= at; H, W = cv2.imread(str(F[0]["path"])).shape[:2]
 
@@ -281,7 +293,7 @@ def pack(scene, whole, out, level=16, drive="", small=True, extractor="superpoin
             return x
         f = out / f"{s2.token(c)}{'.' + drive if drive else ''}.npz"; n = build(eyes, det, [F[i]["path"] for i in I], P, K, points, f, keep=keep); extra = dict(extractor=extractor) if extractor != "superpoint" else {}; np.savez(f, **np.load(f), origin=[q[0], q[1], o["alt0"] + at[2]], **extra); print(f"cell {f.stem}: {len(I)} photos, {len(n)} kept, {f.stat().st_size/1e6:.2f} MB", flush=True)
     old = json.loads((out / "index.json").read_text()) if drive and (out / "index.json").exists() else dict(level=level, cells=[]); assert old["level"] == level
-    (out / "index.json").write_text(json.dumps(dict(kind="corners in S2 cells", level=level, extractor=extractor, aspect_look=bool(aspect_look), cells=sorted({*old["cells"], *map(s2.token, cells)}))))
+    (out / "index.json").write_text(json.dumps(dict(kind="corners in S2 cells", level=level, extractor=extractor, aspect_look=bool(aspect_look), cells=sorted({f.stem.partition(".")[0] for f in out.glob("*.npz")}))))
     if small:
         book = None
         if extractor == "aliked":

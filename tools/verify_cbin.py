@@ -38,6 +38,7 @@ MAX_TOTAL_BYTES = 100 * 1024 * 1024
 MAX_VIEWS_PER_FILE = 250
 MAX_CORNERS_PER_VIEW = 550
 TOKEN_RE = re.compile(r"^[0-9a-f]{4,16}\.[a-z0-9][a-z0-9_-]{0,47}\.cbin$")
+HANDLE_RE = re.compile(r"[A-Za-z0-9](-?[A-Za-z0-9]){0,38}\Z")  # as GitHub allows; it is shown on the website and in the app
 
 
 def verify_codebook(path: Path) -> tuple[int, int, int]:
@@ -170,6 +171,7 @@ def verify_directory(
     only_files: list[Path] | None = None,
     existing_index: Path | None = None,
     require_prefix: bool = False,
+    existing_dir: Path | None = None,
 ) -> int:
     if not tile_dir.is_dir():
         raise SystemExit(f"Not a directory: {tile_dir}")
@@ -179,6 +181,8 @@ def verify_directory(
 
     scan_paths = [Path(p) for p in only_files] if only_files is not None else sorted(tile_dir.rglob("*"))
     for p in scan_paths:
+        if p.is_symlink():
+            raise ValueError(f"{p.name}: links are not allowed")
         if not p.is_file():
             continue
         if p.name == "takedowns.txt":
@@ -195,6 +199,9 @@ def verify_directory(
         ex_idx = json.loads(existing_index.read_text())
         for flist in ex_idx.get("files", {}).values():
             existing_names.update(flist)
+
+    if existing_dir is not None:  # merged, but perhaps not live yet
+        existing_names.update(p.name for p in existing_dir.rglob("*.cbin"))
 
     cb = tile_dir / "codebook.bin"
     if only_files is None and cb.exists():
@@ -220,10 +227,12 @@ def verify_directory(
             rel = p.relative_to(tile_dir)
             if len(rel.parts) < 2:
                 raise ValueError(f"{rel}: contributor tiles must live in community_tiles/<contributor>/<cell>.<tag>.cbin")
+            if not HANDLE_RE.match(rel.parts[0]):
+                raise ValueError(f"{rel.parts[0]!r}: the folder must be a GitHub username (letters, digits and single hyphens)")
             if not TOKEN_RE.match(p.name):
                 raise ValueError(f"{p.name}: invalid contributor filename (expected <s2token>.<tag>.cbin)")
             if p.name in existing_names:
-                raise ValueError(f"{p.name}: filename already exists in live CDN (cannot overwrite existing tiles)")
+                raise ValueError(f"{p.name}: filename already exists on the map (use a new TAG for every recording)")
         if p.name in seen_names:
             raise ValueError(f"{p.name}: duplicate tile filename in submission")
         seen_names.add(p.name)
@@ -259,6 +268,7 @@ def main() -> int:
     ap.add_argument("tile_dir", type=Path, help="Directory containing .cbin tiles")
     ap.add_argument("--max-mb", type=float, default=100.0, help="Max total submission size in MB")
     ap.add_argument("--existing-index", type=Path, default=None, help="Live R2 index.json to prevent filename overwrites")
+    ap.add_argument("--existing-dir", type=Path, default=None, help="Tiles already merged, whose names cannot be used again")
     ap.add_argument("--require-prefix", action="store_true", help="Enforce contributor subfolder & strict filename rules")
     ap.add_argument("--files", nargs="*", type=Path, default=None, help="Validate only these changed files (per-PR cap)")
     ap.add_argument("--files-from-stdin-nul", action="store_true", help="Read NUL-delimited changed file paths from stdin (immune to spaces, accents, and flag injection)")
@@ -274,6 +284,7 @@ def main() -> int:
             only_files=files,
             existing_index=args.existing_index,
             require_prefix=args.require_prefix,
+            existing_dir=args.existing_dir,
         )
     except Exception as e:
         print(f"FAIL: {e}", file=sys.stderr)
