@@ -29,6 +29,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import gps_track
 from equirect import equirect_to_pinhole, haversine_m, split_and_chunk_sequence
 
 UA = {"User-Agent": "Cornerstone-OpenStreets/1.0 (https://github.com/kieran514/Cornerstone)"}
@@ -101,7 +102,7 @@ def _emit_direction_cands(
     if not is_pano:
         out.append({
             **base_meta,
-            "tag": f"{prefix}_{seq_short}_s{seg_idx}",
+            "tag": f"{prefix}_{seq_short}_g{seg_idx}",
             "frames": seg_frs,
             "is_pano": False,
             "pano_yaw": 0.0,
@@ -112,7 +113,7 @@ def _emit_direction_cands(
     # 360° equirectangular -> distortion-free 90° forward view + reversed 90° backward view
     out.append({
         **base_meta,
-        "tag": f"{prefix}_{seq_short}_f{seg_idx}",
+        "tag": f"{prefix}_{seq_short}_gf{seg_idx}",
         "frames": seg_frs,
         "is_pano": True,
         "pano_yaw": 0.0,
@@ -121,7 +122,7 @@ def _emit_direction_cands(
     rev_frs = [{**f, "heading": (float(f["heading"]) + 180.0) % 360.0} for f in reversed(seg_frs)]
     out.append({
         **base_meta,
-        "tag": f"{prefix}_{seq_short}_b{seg_idx}",
+        "tag": f"{prefix}_{seq_short}_gb{seg_idx}",
         "frames": rev_frs,
         "is_pano": True,
         "pano_yaw": 180.0,
@@ -179,6 +180,18 @@ def discover_panoramax(bbox: tuple[float, float, float, float], max_frames: int 
     return cands
 
 
+def kartaview_photos(sid: str, ask=_get_json) -> list[dict]:
+    """Every photo of a KartaView sequence. The server refuses more than 150 a page."""
+    out, page = [], 1
+    while page < 100:
+        res = ask(f"https://api.kartaview.org/2.0/photo/?sequenceId={sid}&itemsPerPage=150&page={page}&join=user").get("result", {})
+        out += res.get("data") or []
+        if not res.get("hasMoreData"):
+            break
+        page += 1
+    return out
+
+
 def discover_kartaview(bbox: tuple[float, float, float, float], max_frames: int = 120) -> list[dict]:
     min_lon, min_lat, max_lon, max_lat = bbox
     clat, clon = 0.5 * (min_lat + max_lat), 0.5 * (min_lon + max_lon)
@@ -192,7 +205,7 @@ def discover_kartaview(bbox: tuple[float, float, float, float], max_frames: int 
     seq_info: dict[str, bool] = {}
     for la, lo in probes:
         try:
-            res = _get_json(f"https://api.kartaview.org/2.0/photo/?lat={la:.5f}&lng={lo:.5f}&zoomLevel=14&itemsPerPage=200")
+            res = _get_json(f"https://api.kartaview.org/2.0/photo/?lat={la:.5f}&lng={lo:.5f}&zoomLevel=14&itemsPerPage=150")
             for p in res.get("result", {}).get("data", []):
                 sid = p.get("sequenceId")
                 if sid:
@@ -204,8 +217,7 @@ def discover_kartaview(bbox: tuple[float, float, float, float], max_frames: int 
     cands = []
     for sid, is_pano in sorted(seq_info.items())[:25]:
         try:
-            res = _get_json(f"https://api.kartaview.org/2.0/photo/?sequenceId={sid}&itemsPerPage=600&join=user")
-            pdata = res.get("result", {}).get("data", [])
+            pdata = kartaview_photos(sid)
         except Exception:
             continue
         frs = []
@@ -321,11 +333,12 @@ def download_and_encode(cand: dict, out_dir: Path) -> dict | None:
     subprocess.run([
         "ffmpeg", "-y", "-framerate", str(fps), "-i", str(contig / "%06d.jpg"),
         "-vf", "scale='min(1280,iw)':-2,scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", str(mp4), "-loglevel", "error",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", *gps_track.FFMPEG, str(mp4), "-loglevel", "error",
     ], check=True)
     shutil.rmtree(contig, ignore_errors=True)
 
     f0 = cand["frames"][kept[0]]
+    gps_track.write([(cand["frames"][i]["lat"], cand["frames"][i]["lon"]) for i in kept], fps, work / "track.gpx")  # for run_video.py --gps track.gpx --gps-same-clock
     meta = {
         "source": cand["source"],
         "tag": tag,

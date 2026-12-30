@@ -17,9 +17,10 @@ S = ROOT / "experiments/selfteach"
 wrap = lambda r: (r + np.pi) % (2 * np.pi) - np.pi
 # set before any score: metres / radians. GPS and filter errors last for many photos, so each photo counts for less than its spread.
 GPS, GPS_CUT, MAP, MAP_CUT, LINK, LINK_CUT = 4.0 * 3, 12.0, 1.5 * 3, 6.0, 0.15, 1.0
+PHOTO_GPS = 3.0  # a position the photo itself carries: chosen on Mapillary drives, half the points used and the other half scored
 
 
-def solve(delta, turn, join, start, gps=None, osm=None, links=None, rounds=30, x=None, cutat=None, fixed=False, dist=None):
+def solve(delta, turn, join, start, gps=None, osm=None, links=None, rounds=30, x=None, cutat=None, fixed=False, dist=None, spread=GPS):
     """delta[i]: (right, forward) movement from photo i to i+1 in LoopMap units; turn[i] radians. start: x, y, yaw, log scale of photo 0.
     gps, osm: n x 2 with nan for none; osm may carry a third column, the filter's belief. dist: n-1 x 2, metres driven between photos by a speed reading and its spread, nan for none. fixed: photo 0 does not move. links: rows (i, j, right, forward, turn) seen from i, metres."""
     n = len(delta) + 1; L = np.linalg.norm(delta, axis=1)
@@ -44,7 +45,7 @@ def solve(delta, turn, join, start, gps=None, osm=None, links=None, rounds=30, x
         one = np.ones((n - 1, 1)); add(wrap(x[1:, 2] - x[:-1, 2] - turn)[:, None], [(at(i + 1, 2), one), (at(i, 2), -one)], loose(np.deg2rad(0.1) + 0.02 * np.abs(turn))); add((x[1:, 3] - x[:-1, 3])[:, None], [(at(i + 1, 3), one), (at(i, 3), -one)], loose(np.where(join, 0.05, 0.004)))
         if dist is not None:
             k = np.flatnonzero(np.isfinite(dist[:, 0]) & (L > 1e-6)); v = (L * q)[k]; add((v - dist[k, 0])[:, None], [(at(k, 3), v[:, None])], dist[k, 1], 3 * 2.0, "dist")
-        for z, sig, cut, name in ((gps, GPS, GPS_CUT, "gps"), (osm, MAP, MAP_CUT, "osm")):
+        for z, sig, cut, name in ((gps, spread, GPS_CUT, "gps"), (osm, MAP, MAP_CUT, "osm")):
             if z is None: continue
             k = np.flatnonzero(np.isfinite(z[:, 0])); m = len(k); sg = sig / np.sqrt(np.clip(z[k, 2], 0.05, 1)) if z.shape[1] > 2 else np.full(m, sig); add(x[k, :2] - z[k, :2], [(at(k, 0), np.tile([1.0, 0], (m, 1))), (at(k, 1), np.tile([0, 1.0], (m, 1)))], sg, cut, name)
         if links is not None and len(links):
@@ -88,10 +89,10 @@ def live(delta, turn, join, t, gps, osm, W=120, every=1, dist=None):
     return out, lost
 
 
-def fuse(delta, turn, join, gps, osm=None, links=None, t=None, dist=None):
+def fuse(delta, turn, join, gps, osm=None, links=None, t=None, dist=None, spread=GPS):
     if osm is not None and t is not None: osm = osm.copy(); osm[off_track(osm, gps, t)] = np.nan
-    x, soft = solve(delta, turn, join, rough(delta, turn, gps), gps=gps, dist=dist)
-    return (x, soft) if osm is None and links is None else solve(delta, turn, join, None, gps=gps, osm=osm, links=links, x=x, dist=dist)
+    x, soft = solve(delta, turn, join, rough(delta, turn, gps), gps=gps, dist=dist, spread=spread)
+    return (x, soft) if osm is None and links is None else solve(delta, turn, join, None, gps=gps, osm=osm, links=links, x=x, dist=dist, spread=spread)
 
 
 def fake_gps(xy, t, kind, seed):
@@ -116,7 +117,7 @@ def drive(d, seed, tag="bothsm", every=None):
     osm = np.full((len(fr), 3), np.nan); osm[np.searchsorted(fr, z["frame"])] = np.c_[z["x"], z["y"], z["share"]]; return fr, delta, turn, c[1:] != c[:-1], osm, z["gt"]
 
 
-def with_track(P, chunk, z, when, points, search=30.0, fps=10.0):
+def with_track(P, chunk, z, when, points, search=30.0, fps=10.0, spread=GPS):
     """A real drive: P camera poses at `fps`, chunk per photo, z the smoothed filter (frame, x, y, share), GPS `points` (metres) at `when` seconds after photo 0.
     The phone's and the logger's clocks differ: the shift whose GPS track fits the camera's movement and the street-map route best is used. -> z with x, y replaced, a report"""
     from navigate import planar
@@ -131,7 +132,7 @@ def with_track(P, chunk, z, when, points, search=30.0, fps=10.0):
         s = rough(delta, turn, G); y = s[2] + np.r_[0, np.cumsum(turn)]; c, q = np.cos(y[:-1]), np.sin(y[:-1]); p = s[:2] + np.r_[[[0, 0]], np.cumsum(np.c_[c * delta[:, 0] + q * delta[:, 1], -q * delta[:, 0] + c * delta[:, 1]], 0) * np.exp(s[3])]; return np.median(np.linalg.norm(p[k] - G[k], axis=1)) + min(np.median(np.hypot(z["x"][k] - G[k, 0], z["y"][k] - G[k, 1])), 15)  # a straight road has no shape to compare: there the street-map route decides, unless it is far off
     tries = np.arange(-search, search + 0.1, 0.5); cost = np.array([misfit(q) for q in tries])
     if cost.min() > 1e8: return z, "the GPS track does not cover the video: not used"
-    late = tries[cost.argmin()]; G = at(late); osm = np.c_[z["x"], z["y"], z["share"]]; lost = off_track(osm, G, t); x, soft = fuse(delta, turn, join, G, osm, t=t); out = dict(z); moved = np.hypot(x[:, 0] - z["x"], x[:, 1] - z["y"]); out["x"], out["y"] = x[:, 0], x[:, 1]; out["share"] = np.where(lost, 0.3, z["share"])
+    late = tries[cost.argmin()]; G = at(late); osm = np.c_[z["x"], z["y"], z["share"]]; lost = off_track(osm, G, t); x, soft = fuse(delta, turn, join, G, osm, t=t, spread=spread); out = dict(z); moved = np.hypot(x[:, 0] - z["x"], x[:, 1] - z["y"]); out["x"], out["y"] = x[:, 0], x[:, 1]; out["share"] = np.where(lost, 0.3, z["share"])
     return out, f"GPS clock shifted by {late:+.1f} s; street-map filter off track for {100 * lost.mean():.0f}% of the photos; route moved {np.median(moved):.1f} m, at most {moved.max():.0f} m"
 
 
