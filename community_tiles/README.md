@@ -142,3 +142,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_ipfaq1uc_s1.cbin` | tallguy (Mapillary) | 31 May 2025 | [Mapillary `iPfAQ1UcbwHFDV`](https://www.mapillary.com/app/?pKey=1068128888558567) |
 | `*.mly_gnj7dc9y_s0.cbin` | laye (Mapillary) | 07 August 2018 | [Mapillary `GNj7dc9yR5eDk9`](https://www.mapillary.com/app/?pKey=455930628805912) |
 | `*.mly_ii7fvkju_s0.cbin` | adam2 (Mapillary) | 16 June 2017 | [Mapillary `ii7fvkju0hy4s2`](https://www.mapillary.com/app/?pKey=1810079082485618) |
+| `*.mly_nmjddq1u_s4.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=206969060977420) |
