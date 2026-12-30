@@ -156,3 +156,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_uvdpme3z_s0.cbin` | 4004 (Mapillary) | 09 June 2026 | [Mapillary `uvdpMe3zNX59rb`](https://www.mapillary.com/app/?pKey=929230299526918) |
 | `*.mly_8fkrsjqj_s0.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `8FKrSjqJ3My7i5`](https://www.mapillary.com/app/?pKey=484280357362688) |
 | `*.mly_8fkrsjqj_s1.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `8FKrSjqJ3My7i5`](https://www.mapillary.com/app/?pKey=3950471221946582) |
+| `*.mly_ewqaq4sn_s1.cbin` | laye (Mapillary) | 27 January 2019 | [Mapillary `ewqaQ4snHAsHl4`](https://www.mapillary.com/app/?pKey=137104378436753) |
