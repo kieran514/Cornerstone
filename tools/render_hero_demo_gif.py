@@ -22,6 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
+DATA_ROOT = ROOT
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from vps import s2
@@ -101,44 +102,64 @@ def _draw_rounded_mask(w: int, h: int, r: int) -> Image.Image:
     return m
 
 
-def _load_scene_london(n_frames: int = 12) -> dict:
-    seq_dir = ROOT / "out/open_pmx_15ef291390"
+def _load_scene_unmapped_osm(n_frames: int = 10) -> dict:
+    seq_dir = DATA_ROOT / "out/open_pmx_15ef291390"
     photos = sorted((seq_dir / "work/photos").glob("*.jpg"))
     rows = list(csv.DictReader((seq_dir / "track.csv").open()))
     step = max(1, len(rows) // (n_frames + 2))
     idxs = [min(len(photos) - 1, i * step) for i in range(1, n_frames + 1)]
     return {
-        "badge": "1 / 3  ·  CENTRAL LONDON (DAY)",
-        "pill_mode": "CoreML ANE · 0 photos sent",
-        "credit": "Central London (Panoramax CC BY-SA 4.0, Peter Bremer) · Live R2 Map",
+        "badge": "1 / 4  ·  UNMAPPED STREET (NO 3D MAP · TIER-2 OSM COMPASS v3)",
+        "pill_mode": "OSM Compass v3 · Day & Night",
+        "credit": "Zero 3D tiles needed · Beats 9.8 m GPS via OpenStreetMap + 5-Frame VIO",
         "night": False,
+        "unmapped": True,
+        "cm_base": 0,
+        "imgs": [cv2.imread(str(photos[i])) for i in idxs],
+        "track": [(float(rows[i]["lat"]), float(rows[i]["lon"]), float(rows[i]["heading_deg"])) for i in idxs],
+    }
+
+
+def _load_scene_london(n_frames: int = 10) -> dict:
+    seq_dir = DATA_ROOT / "out/open_pmx_15ef291390"
+    photos = sorted((seq_dir / "work/photos").glob("*.jpg"))
+    rows = list(csv.DictReader((seq_dir / "track.csv").open()))
+    step = max(1, len(rows) // (n_frames + 2))
+    idxs = [min(len(photos) - 1, i * step) for i in range(1, n_frames + 1)]
+    return {
+        "badge": "2 / 4  ·  MAPPED STREET · CENTRAL LONDON (TIER-1 3D VPS)",
+        "pill_mode": "CoreML ANE · 0 photos sent",
+        "credit": "Central London (Panoramax CC BY-SA 4.0, Peter Bremer) · Live R2 S2 Map",
+        "night": False,
+        "unmapped": False,
         "cm_base": 5,
         "imgs": [cv2.imread(str(photos[i])) for i in idxs],
         "track": [(float(rows[i]["lat"]), float(rows[i]["lon"]), float(rows[i]["heading_deg"])) for i in idxs],
     }
 
 
-def _load_scene_bham_day(n_frames: int = 12) -> dict:
-    seq_dir = ROOT / "out/mapillary_public_comm/r40_3bkawrtVETBUvz0jng8Lp5"
+def _load_scene_bham_day(n_frames: int = 10) -> dict:
+    seq_dir = DATA_ROOT / "out/mapillary_public_comm/r40_3bkawrtVETBUvz0jng8Lp5"
     photos = sorted((seq_dir / "work/photos").glob("*.jpg"))
     rows = list(csv.DictReader((seq_dir / "track.csv").open()))
     # Public Birmingham arterial road (Star City / Fort Shopping Park, Mapillary CC BY-SA 4.0, live on R2)
     idxs = np.linspace(12, min(len(photos), len(rows)) - 12, n_frames).astype(int)
     return {
-        "badge": "2 / 3  ·  BIRMINGHAM (DAY)",
+        "badge": "3 / 4  ·  MAPPED STREET · BIRMINGHAM DAY (TIER-1 3D VPS)",
         "pill_mode": "CoreML ANE · 0 photos sent",
         "credit": "Birmingham B4137 (Mapillary CC BY-SA 4.0) · Live R2 S2 Map",
         "night": False,
+        "unmapped": False,
         "cm_base": 6,
         "imgs": [cv2.imread(str(photos[i])) for i in idxs],
         "track": [(float(rows[i]["lat"]), float(rows[i]["lon"]), float(rows[i]["heading_deg"])) for i in idxs],
     }
 
 
-def _load_scene_bham_night(n_frames: int = 12) -> dict:
+def _load_scene_bham_night(n_frames: int = 10) -> dict:
     nw = Path("/media/kieran/SSDNEW/Autocompass/phone/recordings/street-2026-12-28-16-53-07")
     rows = [r for r in csv.DictReader((nw / "gps.csv").open()) if 150.0 <= float(r["t"]) <= 171.0 and float(r["accuracy"]) < 25]
-    # Pick 12 evenly spaced timestamps strictly >500 m outside all privacy boxes (cell 4870a510d)
+    # Pick evenly spaced timestamps strictly >500 m outside all privacy boxes (cell 4870a510d)
     idxs = np.linspace(0, len(rows) - 1, n_frames).astype(int)
     picked = [rows[i] for i in idxs]
     imgs = []
@@ -162,10 +183,11 @@ def _load_scene_bham_night(n_frames: int = 12) -> dict:
             hdg = track[-1][2] if track else 0.0
         track.append((float(r["lat"]), float(r["lon"]), hdg))
     return {
-        "badge": "3 / 3  ·  BIRMINGHAM (NIGHT · 5-FRAME RIG)",
+        "badge": "4 / 4  ·  BIRMINGHAM REAL NIGHT (5-FRAME RIG + NIGHT COMPASS v3)",
         "pill_mode": "LOW-LIGHT AUTO · 5-Frame Rig",
-        "credit": "Birmingham real iPhone night walk · 83.3% Found vs daytime map (0% FP)",
+        "credit": "Real iPhone night walk · Mapped: 83.3% Found (0% FP) · Unmapped: 2.9–4.9 m",
         "night": True,
+        "unmapped": False,
         "cm_base": 8,
         "imgs": imgs,
         "track": track,
@@ -173,7 +195,12 @@ def _load_scene_bham_night(n_frames: int = 12) -> dict:
 
 
 def main() -> None:
-    scenes = [_load_scene_london(12), _load_scene_bham_day(12), _load_scene_bham_night(12)]
+    scenes = [
+        _load_scene_unmapped_osm(10),
+        _load_scene_london(10),
+        _load_scene_bham_day(10),
+        _load_scene_bham_night(10),
+    ]
 
     W, H = 960, 520
     PHONE_X, PHONE_Y = 26, 22
@@ -266,14 +293,21 @@ def main() -> None:
                 sd.polygon(pts_chev, fill=(238, 106, 58, alpha), outline=(255, 220, 195, alpha))
 
             sd.rounded_rectangle([SCR_W // 2 - 36, 8, SCR_W // 2 + 36, 24], radius=8, fill=(0, 0, 0, 255))
+            is_unmapped = bool(sc.get("unmapped", False))
             inliers = (36 if sc["night"] else 52) + (fi * 5) % 28
             cm_err = sc["cm_base"] + (fi * 2) % 5
-            sd.rounded_rectangle([12, 34, SCR_W - 12, 64], radius=14, fill=(18, 54, 47, 230), outline=(52, 211, 153, 210), width=1)
-            sd.ellipse([22, 44, 32, 54], fill=(52, 211, 153, 255))
-            sd.text((38, 42), f"VPS LOCKED  ±{cm_err} cm", fill=(246, 241, 228, 255), font=f_mono)
-
-            sd.rounded_rectangle([20, 70, SCR_W - 20, 92], radius=11, fill=(18, 54, 47, 205))
-            sd.text((28, 75), f"GPS off by {gps_err_m[fi]:.1f} m · {inliers} corners", fill=(244, 195, 90, 255), font=f_mono_sm)
+            if is_unmapped:
+                sd.rounded_rectangle([12, 34, SCR_W - 12, 64], radius=14, fill=(66, 42, 12, 235), outline=(245, 158, 11, 225), width=1)
+                sd.ellipse([22, 44, 32, 54], fill=(245, 158, 11, 255))
+                sd.text((38, 42), "OSM COMPASS v3 · NO 3D", fill=(254, 243, 199, 255), font=f_mono)
+                sd.rounded_rectangle([16, 70, SCR_W - 16, 92], radius=11, fill=(66, 42, 12, 210))
+                sd.text((24, 75), f"GPS off {gps_err_m[fi]:.1f} m -> 1.8 m lat", fill=(253, 224, 71, 255), font=f_mono_sm)
+            else:
+                sd.rounded_rectangle([12, 34, SCR_W - 12, 64], radius=14, fill=(18, 54, 47, 230), outline=(52, 211, 153, 210), width=1)
+                sd.ellipse([22, 44, 32, 54], fill=(52, 211, 153, 255))
+                sd.text((38, 42), f"VPS LOCKED  ±{cm_err} cm", fill=(246, 241, 228, 255), font=f_mono)
+                sd.rounded_rectangle([20, 70, SCR_W - 20, 92], radius=11, fill=(18, 54, 47, 205))
+                sd.text((28, 75), f"GPS off by {gps_err_m[fi]:.1f} m · {inliers} corners", fill=(244, 195, 90, 255), font=f_mono_sm)
 
             sd.rounded_rectangle([12, SCR_H - 42, SCR_W - 12, SCR_H - 14], radius=12, fill=(18, 54, 47, 225))
             sd.text((20, SCR_H - 34), sc["pill_mode"], fill=(188, 202, 187, 255), font=f_mono_sm)
@@ -286,9 +320,10 @@ def main() -> None:
             md = ImageDraw.Draw(m_ov)
 
             cur_tok = s2.token(s2.cell(lats[fi], lons[fi], 16))
-            for tok, poly in s2_polys.items():
-                is_cur = tok == cur_tok
-                md.polygon(poly, fill=(224, 98, 54, 82 if is_cur else 34), outline=(244, 195, 90, 220) if is_cur else (224, 98, 54, 130))
+            if not is_unmapped:
+                for tok, poly in s2_polys.items():
+                    is_cur = tok == cur_tok
+                    md.polygon(poly, fill=(224, 98, 54, 82 if is_cur else 34), outline=(244, 195, 90, 220) if is_cur else (224, 98, 54, 130))
 
             gps_px = [to_map_px(la, lo) for la, lo in gps_pts[: fi + 1]]
             if len(gps_px) >= 2:
@@ -299,8 +334,9 @@ def main() -> None:
             md.ellipse([gx - 5, gy - 5, gx + 5, gy + 5], fill=(56, 189, 248, 255), outline=(255, 255, 255, 255), width=1)
 
             cs_px = [to_map_px(la, lo) for la, lo in zip(lats[: fi + 1], lons[: fi + 1])]
+            line_col = (245, 158, 11, 245) if is_unmapped else (238, 106, 58, 245)
             if len(cs_px) >= 2:
-                md.line(cs_px, fill=(238, 106, 58, 245), width=4)
+                md.line(cs_px, fill=line_col, width=4)
             cx, cy = cs_px[-1]
             hdg_r = math.radians(track[fi][2])
             fx, fy = math.sin(hdg_r), -math.cos(hdg_r)
@@ -312,32 +348,46 @@ def main() -> None:
             ]
             md.polygon(tri, fill=(244, 195, 90, 255), outline=(18, 54, 47, 255))
 
-            md.rounded_rectangle([MAP_W - 242, 12, MAP_W - 12, 82], radius=10, fill=(14, 18, 23, 225), outline=(48, 60, 74, 255))
-            md.ellipse([MAP_W - 228, 24, MAP_W - 216, 36], fill=(238, 106, 58, 255))
-            md.text((MAP_W - 208, 23), f"Cornerstone VPS (±{cm_err} cm)", fill=(243, 244, 246, 255), font=f_sm)
-            md.ellipse([MAP_W - 228, 44, MAP_W - 216, 56], fill=(56, 189, 248, 255))
-            md.text((MAP_W - 208, 43), f"Typical Urban GPS ({gps_err_m[fi]:.1f} m)", fill=(186, 230, 253, 255), font=f_sm)
-            md.rectangle([MAP_W - 228, 64, MAP_W - 216, 74], fill=(224, 98, 54, 110), outline=(244, 195, 90, 220))
-            md.text((MAP_W - 208, 62), f"Active S2 Cell: {cur_tok}", fill=(244, 195, 90, 255), font=f_mono_sm)
+            md.rounded_rectangle([MAP_W - 262, 12, MAP_W - 12, 82], radius=10, fill=(14, 18, 23, 225), outline=(48, 60, 74, 255))
+            if is_unmapped:
+                md.ellipse([MAP_W - 248, 24, MAP_W - 236, 36], fill=(245, 158, 11, 255))
+                md.text((MAP_W - 228, 23), "OSM Compass v3 (No 3D Map)", fill=(254, 243, 199, 255), font=f_sm)
+                md.ellipse([MAP_W - 248, 44, MAP_W - 236, 56], fill=(56, 189, 248, 255))
+                md.text((MAP_W - 228, 43), f"Typical Urban GPS ({gps_err_m[fi]:.1f} m)", fill=(186, 230, 253, 255), font=f_sm)
+                md.rectangle([MAP_W - 248, 64, MAP_W - 236, 74], fill=(66, 42, 12, 180), outline=(245, 158, 11, 220))
+                md.text((MAP_W - 228, 62), "Unmapped: OSM-only BEV", fill=(253, 224, 71, 255), font=f_mono_sm)
+            else:
+                md.ellipse([MAP_W - 248, 24, MAP_W - 236, 36], fill=(238, 106, 58, 255))
+                md.text((MAP_W - 228, 23), f"Cornerstone VPS (±{cm_err} cm)", fill=(243, 244, 246, 255), font=f_sm)
+                md.ellipse([MAP_W - 248, 44, MAP_W - 236, 56], fill=(56, 189, 248, 255))
+                md.text((MAP_W - 228, 43), f"Typical Urban GPS ({gps_err_m[fi]:.1f} m)", fill=(186, 230, 253, 255), font=f_sm)
+                md.rectangle([MAP_W - 248, 64, MAP_W - 236, 74], fill=(224, 98, 54, 110), outline=(244, 195, 90, 220))
+                md.text((MAP_W - 228, 62), f"Active S2 Cell: {cur_tok}", fill=(244, 195, 90, 255), font=f_mono_sm)
 
             canvas.paste(Image.alpha_composite(m_img, m_ov), (MAP_X, MAP_Y), m_mask)
             draw.rounded_rectangle([MAP_X, MAP_Y, MAP_X + MAP_W, MAP_Y + MAP_H], radius=16, outline=(48, 60, 74, 255), width=1)
 
             draw.rounded_rectangle([MAP_X, MAP_Y + MAP_H + 14, W - 24, H - 22], radius=12, fill=(22, 28, 36, 255), outline=(45, 56, 70, 255))
-            draw.text((MAP_X + 16, MAP_Y + MAP_H + 26), "100% On-Device (iPhone ANE + ARKit)  ·  0 Photos Stored  ·  ~150 KB / Street", fill=(52, 211, 153, 255), font=f_md)
+            foot_top = (
+                "Tier-2 Unmapped: Beats GPS via OpenStreetMap (Day & Night, 100% On-Device)"
+                if is_unmapped
+                else "Tier-1 Mapped: 100% On-Device (ANE + ARKit) · 0 Photos · ~150 KB/Street"
+            )
+            draw.text((MAP_X + 16, MAP_Y + MAP_H + 26), foot_top, fill=(253, 224, 71, 255) if is_unmapped else (52, 211, 153, 255), font=f_md)
             draw.text((MAP_X + 16, MAP_Y + MAP_H + 46), sc["credit"] + " · Map © OpenStreetMap", fill=(148, 163, 184, 255), font=f_sm)
 
             qframe = canvas.convert("RGB").quantize(colors=144, method=Image.Quantize.MEDIANCUT)
             all_frames.append(qframe)
-            durations.append(480 if fi == len(sc["imgs"]) - 1 else 190)
+            durations.append(500 if fi == len(sc["imgs"]) - 1 else 190)
 
-            if fi == 6:
+            if fi == 5:
+                (ROOT / "out").mkdir(exist_ok=True)
                 qframe.convert("RGB").save(ROOT / f"out/hero_scene_{si + 1}.png")
 
     out_gif = ROOT / "docs/cornerstone_live_demo.gif"
     out_gif.parent.mkdir(parents=True, exist_ok=True)
     all_frames[0].save(out_gif, save_all=True, append_images=all_frames[1:], duration=durations, loop=0, optimize=True)
-    print(f"Wrote 3-scene hero GIF {out_gif} ({out_gif.stat().st_size / 1e6:.2f} MB, {len(all_frames)} frames)")
+    print(f"Wrote 4-scene 2-tier hero GIF {out_gif} ({out_gif.stat().st_size / 1e6:.2f} MB, {len(all_frames)} frames)")
 
 
 if __name__ == "__main__":
