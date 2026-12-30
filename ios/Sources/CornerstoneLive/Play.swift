@@ -237,7 +237,7 @@ struct Home: View {
             .sheet(item: $sheet) { s in
                 Group {
                     switch s {
-                    case .search: DestinationSheet { dest in sheet = nil; start(dest) }
+                    case .search: DestinationSheet(near: game.last) { dest in sheet = nil; start(dest) }
                     case .world: WorldSheet(save: game.save, pioneers: coverage.pioneers, totalMapped: coverage.mapped.count)
                     case .settings: SettingsSheet(reports: reports) { sheet = nil; developer() }
                     }
@@ -248,9 +248,49 @@ struct Home: View {
     private func goal(_ s: String, _ done: Bool) -> some View { HStack(spacing: 10) { Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(Color.gold).font(.system(size: 19, weight: .bold)); Text(s).font(.system(.body, design: .rounded, weight: .medium)).opacity(done ? 0.65 : 1) }.accessibilityElement(children: .combine).accessibilityAddTraits(done ? .isSelected : []) }
 }
 
-/// Optional destination picker using free Apple MKLocalSearch so AR arrows guide you to any address, station, or cafe.
+/// Live autocomplete helper backed by Apple's free MKLocalSearchCompleter.
+final class PlaceCompleter: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published var suggestions: [MKLocalSearchCompletion] = []
+    private let completer = MKLocalSearchCompleter()
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = [.address, .pointOfInterest]
+    }
+
+    func bias(near place: Square.Place?) {
+        let coord: CLLocationCoordinate2D? = place.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+            ?? CLLocationManager().location?.coordinate
+        if let c = coord {
+            completer.region = MKCoordinateRegion(center: c, latitudinalMeters: 30_000, longitudinalMeters: 30_000)
+        }
+    }
+
+    func update(_ fragment: String) {
+        let q = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty {
+            completer.queryFragment = ""
+            suggestions = []
+        } else {
+            completer.queryFragment = q
+        }
+    }
+
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        suggestions = Array(completer.results.prefix(12))
+    }
+
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        // Keep last suggestions or allow manual submit search.
+    }
+}
+
+/// Optional destination picker using free Apple MKLocalSearchCompleter + MKLocalSearch so AR arrows guide you to any address, station, or cafe.
 struct DestinationSheet: View {
+    let near: Square.Place?
     let pick: ((name: String, place: Square.Place)) -> Void
+    @StateObject private var completer = PlaceCompleter()
     @State private var query = ""
     @State private var results: [MKMapItem] = []
     @State private var searching = false
@@ -259,28 +299,92 @@ struct DestinationSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Where to? (station, street, cafe…)", text: $query)
-                        .submitLabel(.search).onSubmit { search() }
-                    if !query.isEmpty { Button { query = ""; results = [] } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) } }
-                }.padding(12).background(Color.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
-                if searching { ProgressView().tint(Color.brick) }
-                List(results, id: \.self) { item in
-                    Button {
-                        let c = item.placemark.coordinate
-                        pick((item.name ?? query, (c.latitude, c.longitude)))
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name ?? "Destination").font(.headline).foregroundStyle(Color.bottle)
-                            if let sub = item.placemark.title { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Color.bottle.opacity(0.6))
+                    TextField(
+                        "",
+                        text: $query,
+                        prompt: Text("Where to? (station, street, cafe…)").foregroundStyle(Color.bottle.opacity(0.5))
+                    )
+                    .foregroundStyle(Color.bottle)
+                    .tint(Color.brick)
+                    .submitLabel(.search)
+                    .onSubmit { search() }
+                    .onChange(of: query) { _, newValue in
+                        results = []
+                        completer.update(newValue)
+                    }
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                            results = []
+                            completer.update("")
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(Color.bottle.opacity(0.5))
                         }
-                    }.listRowBackground(Color.clear)
-                }.listStyle(.plain)
-            }.padding(20).background(Color.stone.ignoresSafeArea()).foregroundStyle(Color.bottle)
-                .navigationTitle("Walk to destination").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button(L("done")) { dismiss() }.tint(Color.brickDark) }
-        }.presentationDetents([.medium, .large])
+                    }
+                }
+                .padding(12)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.bottle.opacity(0.15), lineWidth: 1) }
+
+                if searching { ProgressView().tint(Color.brick) }
+
+                List {
+                    if !results.isEmpty {
+                        ForEach(results, id: \.self) { item in
+                            Button {
+                                let c = item.placemark.coordinate
+                                pick((item.name ?? query, (c.latitude, c.longitude)))
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name ?? "Destination").font(.headline).foregroundStyle(Color.bottle)
+                                    if let sub = item.placemark.title {
+                                        Text(sub).font(.caption).foregroundStyle(Color.bottle.opacity(0.65)).lineLimit(1)
+                                    }
+                                }
+                            }.listRowBackground(Color.clear)
+                        }
+                    } else {
+                        ForEach(completer.suggestions, id: \.self) { item in
+                            Button { resolve(item) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title).font(.headline).foregroundStyle(Color.bottle)
+                                    if !item.subtitle.isEmpty {
+                                        Text(item.subtitle).font(.caption).foregroundStyle(Color.bottle.opacity(0.65)).lineLimit(1)
+                                    }
+                                }
+                            }.listRowBackground(Color.clear)
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+            .padding(20)
+            .background(Color.stone.ignoresSafeArea())
+            .foregroundStyle(Color.bottle)
+            .navigationTitle("Walk to destination")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button(L("done")) { dismiss() }.tint(Color.brickDark) }
+        }
+        .environment(\.colorScheme, .light)
+        .preferredColorScheme(.light)
+        .presentationDetents([.medium, .large])
+        .onAppear { completer.bias(near: near) }
+    }
+
+    private func resolve(_ item: MKLocalSearchCompletion) {
+        searching = true
+        let req = MKLocalSearch.Request(completion: item)
+        Task {
+            let resp = try? await MKLocalSearch(request: req).start()
+            searching = false
+            if let first = resp?.mapItems.first {
+                let c = first.placemark.coordinate
+                pick((first.name ?? item.title, (c.latitude, c.longitude)))
+            }
+        }
     }
 
     private func search() {
@@ -288,6 +392,9 @@ struct DestinationSheet: View {
         guard !q.isEmpty else { return }
         searching = true
         let req = MKLocalSearch.Request(); req.naturalLanguageQuery = q
+        if let p = near {
+            req.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon), latitudinalMeters: 30_000, longitudinalMeters: 30_000)
+        }
         Task {
             let resp = try? await MKLocalSearch(request: req).start()
             results = resp?.mapItems ?? []; searching = false
@@ -438,6 +545,8 @@ struct WalkScreen: View {
     let finish: () -> Void
     @StateObject private var sight = Sight()
     @State private var small: MapCameraPosition = .automatic
+    @State private var mapExpanded = false
+    @State private var bigMap: MapCameraPosition = .automatic
     private var locked: Bool { t.source.hasPrefix("VPS") }
     private var compassLocked: Bool { t.source.hasPrefix("OSM") }
     private var mapped: Bool { t.here.map { coverage.mapped.contains(Square.at($0.latitude, $0.longitude)) } ?? false }
@@ -469,7 +578,24 @@ struct WalkScreen: View {
             .overlay(alignment: .bottom) {
                 HStack(alignment: .bottom) {
                     Map(position: $small, interactionModes: []) { Lights(lit: game.save.lit); if game.route.count > 1 { MapPolyline(coordinates: game.route).stroke(Color.brick, style: .init(lineWidth: 5, lineCap: .round)) }; if let h = t.here { Annotation("", coordinate: h) { Mark().frame(width: 24, height: 30) } } }
-                        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll)).mapControlVisibility(.hidden).frame(width: 128, height: 128).clipShape(RoundedRectangle(cornerRadius: 26)).overlay { RoundedRectangle(cornerRadius: 26).stroke(Color.bottle, lineWidth: 3) }.accessibilityHidden(true)
+                        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll)).mapControlVisibility(.hidden).frame(width: 128, height: 128).clipShape(RoundedRectangle(cornerRadius: 26))
+                        .overlay { RoundedRectangle(cornerRadius: 26).stroke(Color.bottle, lineWidth: 3) }
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color.stone)
+                                .padding(6)
+                                .background(Color.bottle.opacity(0.85), in: Circle())
+                                .padding(7)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 26))
+                        .onTapGesture {
+                            if let h = t.here {
+                                bigMap = .camera(MapCamera(centerCoordinate: h, distance: 700, heading: t.heading))
+                            }
+                            mapExpanded = true
+                        }
+                        .accessibilityLabel("Expand map")
                     Spacer()
                     if locked, let h = t.here {
                         Button {
@@ -485,6 +611,50 @@ struct WalkScreen: View {
             }
             .foregroundStyle(Color.stone)
             .onReceive(t.$here) { h in guard let h else { return }; game.moved((h.latitude, h.longitude), error: t.error, speed: max(0, t.gps?.speed ?? 0), locked: t.source.hasPrefix("VPS"), gpsOff: t.gpsOff); small = .camera(MapCamera(centerCoordinate: h, distance: 420, heading: t.heading)) }
+            .sheet(isPresented: $mapExpanded) {
+                NavigationStack {
+                    Map(position: $bigMap) {
+                        Lights(lit: game.save.lit)
+                        if game.route.count > 1 {
+                            MapPolyline(coordinates: game.route).stroke(Color.brick, style: .init(lineWidth: 5, lineCap: .round))
+                        }
+                        if let dest = game.destination {
+                            Annotation(dest.name, coordinate: CLLocationCoordinate2D(latitude: dest.place.lat, longitude: dest.place.lon)) {
+                                Image(systemName: "flag.circle.fill")
+                                    .font(.title)
+                                    .foregroundStyle(Color.brick, Color.stone)
+                            }
+                        }
+                        if let h = t.here {
+                            Annotation("", coordinate: h) { Mark().frame(width: 28, height: 35) }
+                        }
+                    }
+                    .mapStyle(.standard(emphasis: .muted))
+                    .mapControls { MapCompass(); MapScaleView() }
+                    .ignoresSafeArea(edges: .bottom)
+                    .navigationTitle(game.destination?.name ?? "Map")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            if let h = t.here {
+                                Button {
+                                    withAnimation {
+                                        bigMap = .camera(MapCamera(centerCoordinate: h, distance: 500, heading: t.heading))
+                                    }
+                                } label: {
+                                    Image(systemName: "location.fill")
+                                }.tint(Color.brickDark)
+                            }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(L("done")) { mapExpanded = false }.tint(Color.brickDark)
+                        }
+                    }
+                }
+                .environment(\.colorScheme, .light)
+                .preferredColorScheme(.light)
+                .presentationDetents([.large])
+            }
     }
 }
 struct Pill: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label.font(.system(.headline, design: .rounded, weight: .bold)).padding(.horizontal, 18).frame(minHeight: 46).background(Color.bottle, in: Capsule()).foregroundStyle(Color.stone).opacity(c.isPressed ? 0.7 : 1) } }
