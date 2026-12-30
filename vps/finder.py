@@ -23,7 +23,7 @@ def eyes():
     import torch
     from lightglue import ALIKED, LightGlue
     from vps.nearby import Eyes
-    a = Eyes(); b = Eyes.__new__(Eyes); b.dino, b.sp, b.lg = a.dino, ALIKED(max_num_keypoints=2048, detection_threshold=0.01).eval().cuda(), LightGlue(features="aliked").eval().cuda(); return {"sp": a, "al": b}  # settings from LightGlue's README
+    a = Eyes(); b = Eyes.__new__(Eyes); b.extractor = "native"; b.dino, b.sp, b.lg = a.dino, ALIKED(max_num_keypoints=2048, detection_threshold=0.01).eval().cuda(), LightGlue(features="aliked").eval().cuda(); return {"sp": a, "al": b}  # settings from LightGlue's README
 
 
 def make(s):

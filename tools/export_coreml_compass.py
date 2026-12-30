@@ -1,5 +1,5 @@
-"""Export 100% Apache-2.0 Cornerstone-Compass v2 (Neural BEV-to-OSM AutoCompass) to CoreML (.mlpackage, fp16 ANE)
-for on-device Tier-2 fallback localization on unmapped streets anywhere on Earth.
+"""Export the Apache-2.0 Cornerstone Compass (camera view to OpenStreetMap) to CoreML (.mlpackage, fp16 ANE)
+for on-device positioning on streets nobody has mapped yet.
 
 Exports two lightweight CoreML bundles (iOS 17+, Apple Neural Engine):
   1. CompassBEV.mlpackage (~45 MB fp16):
@@ -10,7 +10,8 @@ Exports two lightweight CoreML bundles (iOS 17+, Apple Neural Engine):
        Outputs: map_feat (1, 24, 64, 64) float32, temp (1,) float32
 
 Usage:
-  python tools/export_coreml_compass.py --ckpt ../experiments/selfteach/autocompass_v2/best.pt --out ios/Models
+  curl -fLO https://github.com/kieran514/Cornerstone/releases/latest/download/cornerstone_compass_v3.pt
+  python tools/export_coreml_compass.py --out ios/Models
 """
 from __future__ import annotations
 
@@ -27,6 +28,9 @@ if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
 from autocompass_v2 import CornerstoneCompassV2, N_AREAS, N_NODES, N_WAYS
+
+
+WEIGHTS_URL = "https://github.com/kieran514/Cornerstone/releases/latest/download/cornerstone_compass_v3.pt"
 
 
 class CompassBEVCoreML(nn.Module):
@@ -215,7 +219,7 @@ def export_models(ckpt_path: Path, out_dir: Path) -> None:
         compute_precision=ct.precision.FLOAT16,
         convert_to="mlprogram",
     )
-    ml_bev.short_description = "Cornerstone-Compass v2 (Apache-2.0): DINOv2-ViT-S/14-reg4 + PolarToMetricBEVV2"
+    ml_bev.short_description = "Cornerstone Compass (Apache-2.0): DINOv2-ViT-S/14-reg4 + PolarToMetricBEVV2"
     bev_path = out_dir / "CompassBEV.mlpackage"
     ml_bev.save(str(bev_path))
     bev_mb = sum(p.stat().st_size for p in bev_path.rglob("*") if p.is_file()) / 1e6
@@ -235,7 +239,7 @@ def export_models(ckpt_path: Path, out_dir: Path) -> None:
         compute_precision=ct.precision.FLOAT16,
         convert_to="mlprogram",
     )
-    ml_osm.short_description = "Cornerstone-Compass v2 (Apache-2.0): OSMMapEncoderV2 (128x128 semantic OSM -> 64x64x24)"
+    ml_osm.short_description = "Cornerstone Compass (Apache-2.0): OSMMapEncoderV2 (128x128 semantic OSM -> 64x64x24)"
     osm_path = out_dir / "CompassOSM.mlpackage"
     ml_osm.save(str(osm_path))
     osm_mb = sum(p.stat().st_size for p in osm_path.rglob("*") if p.is_file()) / 1e6
@@ -243,10 +247,12 @@ def export_models(ckpt_path: Path, out_dir: Path) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Export Cornerstone-Compass v2 to CoreML .mlpackage bundles")
-    ap.add_argument("--ckpt", type=Path, default=ROOT.parent / "experiments/selfteach/autocompass_v2/best.pt")
+    ap = argparse.ArgumentParser(description="Export the Cornerstone Compass to CoreML .mlpackage bundles")
+    ap.add_argument("--ckpt", type=Path, default=ROOT / "cornerstone_compass_v3.pt")
     ap.add_argument("--out", type=Path, default=ROOT / "ios/Models")
     args = ap.parse_args()
+    if not args.ckpt.exists():
+        raise SystemExit(f"{args.ckpt} not found. Download it from {WEIGHTS_URL}")
     export_models(args.ckpt, args.out)
 
 

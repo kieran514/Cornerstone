@@ -298,6 +298,7 @@ def eval_aliked_and_upright():
     torch.set_grad_enabled(False)
     sp_eyes = Eyes(preserve_aspect=False)
     al_eyes = Eyes.__new__(Eyes)
+    al_eyes.extractor = "native"  # full-size photos, as in the original run
     al_eyes.dino = sp_eyes.dino
     al_eyes.preserve_aspect = False
     al_eyes.sp = ALIKED(max_num_keypoints=2048, detection_threshold=0.01).eval().cuda()
