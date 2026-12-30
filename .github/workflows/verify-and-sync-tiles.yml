@@ -53,10 +53,16 @@ jobs:
             # Fetch live CDN index.json so any PR trying to overwrite an existing live tile fails BEFORE merge!
             LIVE_IDX="/tmp/live_index.json"
             curl -fsSL --retry 3 "https://tiles.kieransaunders.com/index.json" -o "$LIVE_IDX"
+            # Only pass --existing-dir once main's trusted validator supports it (bootstrap-safe on PRs introducing the flag).
+            HELP_TEXT=$(python trusted/tools/verify_cbin.py --help)
+            EXTRA_ARGS=()
+            if [[ "$HELP_TEXT" == *"--existing-dir"* ]]; then
+              EXTRA_ARGS=(--existing-dir trusted/community_tiles)
+            fi
             # NUL-delimited with quotepath=false -> immune to accented filenames, spaces, and `--files` flag injection!
             git -C submission -c core.quotepath=false diff -z --name-only --diff-filter=ACMRT origin/main...HEAD -- community_tiles/ \
               | python -c "import sys; data=sys.stdin.buffer.read(); sys.stdout.buffer.write(b'\x00'.join(b'submission/' + p for p in data.split(b'\x00') if p))" \
-              | python trusted/tools/verify_cbin.py submission/community_tiles --max-mb 100 --require-prefix --existing-index "$LIVE_IDX" --existing-dir trusted/community_tiles --files-from-stdin-nul
+              | python trusted/tools/verify_cbin.py submission/community_tiles --max-mb 100 --require-prefix --existing-index "$LIVE_IDX" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} --files-from-stdin-nul
           else
             python trusted/tools/verify_cbin.py submission/community_tiles --max-mb 500
           fi
