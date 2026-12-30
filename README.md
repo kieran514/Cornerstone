@@ -211,6 +211,8 @@ Median error over four real walks, each tested in landscape and portrait with th
 
 None of the accepted photos was in the wrong place. In a separate test on streets the photos weren't taken on, the limit of 26 let through 2 of 207 dashcam photos (21 at the old limit) and none of 557 open street photos (2 at the old limit). The limit was chosen on these same photos.
 
+On the 897-photo walk above, fewer single photos are accepted at 26 (81.3% instead of 90.2%), but the position still stayed locked for 99.9% of the walk, because the phone's motion fills the gaps.
+
 <a id="open-photo-maps"></a>
 ### 5. Maps Made from Open Street Photos
 

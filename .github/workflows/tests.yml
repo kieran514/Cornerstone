@@ -24,7 +24,7 @@ jobs:
       - run: |
           pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
             pytest==8.3.5 numpy==2.2.6 pydantic==2.10.6 scipy==1.15.2 \
-            opencv-python-headless==4.11.0.86 torch==2.6.0+cpu
+            opencv-python-headless==4.11.0.86 torch==2.6.0+cpu pillow==11.1.0
       - run: pytest tests/test_verify_cbin.py tests/test_schema.py tests/test_mapping_env.py tests/test_privacy_repack.py tests/test_web_and_colab.py tests/test_contributors.py tests/test_gps_track.py tests/test_check_tiles_gps.py tests/test_repair_tiles.py -q
 
   # Without this an app that does not compile looks fine: the tests above never touch the screens
