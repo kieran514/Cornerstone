@@ -173,3 +173,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_fcmf3ozr_s0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `FCMf3ozrGkcQDh`](https://www.mapillary.com/app/?pKey=842251264201116) |
 | `*.mly_rfc4g8ux_s1.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `rfc4g8uxityjms`](https://www.mapillary.com/app/?pKey=891857388339162) |
 | `*.mly_qhv5sxez_s0.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `qHV5SXezlGpNy7`](https://www.mapillary.com/app/?pKey=814475463958231) |
+| `*.mly_pgzktb79_s0.cbin` | adam2 (Mapillary) | 11 September 2017 | [Mapillary `Pgzktb79eEbLOP`](https://www.mapillary.com/app/?pKey=280654127103723) |
