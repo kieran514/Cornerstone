@@ -162,3 +162,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_gkp3givk_s0.cbin` | techie2000 (Mapillary) | 11 May 2020 | [Mapillary `gkp3givk9danzr`](https://www.mapillary.com/app/?pKey=297734951842564) |
 | `*.mly_l5ghr0vr_s3.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `l5ghr0vr36zvm7`](https://www.mapillary.com/app/?pKey=183143690351334) |
 | `*.mly_l5ghr0vr_s4.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `l5ghr0vr36zvm7`](https://www.mapillary.com/app/?pKey=3936708566406243) |
+| `*.mly_hyrckyvt_s0.cbin` | techie2000 (Mapillary) | 11 May 2020 | [Mapillary `hyrckyvtfbw9wz`](https://www.mapillary.com/app/?pKey=1076292696228057) |
