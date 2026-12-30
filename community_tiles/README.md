@@ -149,3 +149,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_ehlp61yy_s0.cbin` | adam2 (Mapillary) | 30 August 2018 | [Mapillary `ehlp61yy8vwxpw`](https://www.mapillary.com/app/?pKey=2194112050725527) |
 | `*.mly_ii7fvkju_s1.cbin` | adam2 (Mapillary) | 16 June 2017 | [Mapillary `ii7fvkju0hy4s2`](https://www.mapillary.com/app/?pKey=4438325992864216) |
 | `*.mly_nmjddq1u_s1.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=299147661808388) |
+| `*.mly_nmjddq1u_s2.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=176540937666824) |
