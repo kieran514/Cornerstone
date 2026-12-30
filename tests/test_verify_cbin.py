@@ -202,6 +202,15 @@ def test_merge_refuses_missing_base_index_and_supports_takedown(tmp_path):
     assert len(m2["cells"]) == 1
     assert live_p.name not in m2["sha256"]
 
+    # Unexpected cell count drop without a matching takedown must be refused
+    bad_idx = tmp_path / "bad_index.json"
+    bad_manifest = json.loads((stage1 / "index.json").read_text())
+    bad_manifest["cells"].append("4870a9999")  # claims 3 cells live, but files only has 2
+    bad_idx.write_text(json.dumps(bad_manifest))
+    empty_dir = tmp_path / "empty"; empty_dir.mkdir()
+    with pytest.raises(RuntimeError, match="cell count dropped"):
+        merge_into_staging(empty_dir, bad_idx, tmp_path / "stage3", takedown_file=tmp_path / "none.txt")
+
 
 def test_totals_count_live_tiles_that_are_not_in_the_repo(tmp_path):
     """The leaderboard showed 612 views of 7,285: only the tiles added by that run were counted, and old totals were never put right."""

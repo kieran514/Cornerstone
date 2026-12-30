@@ -62,6 +62,7 @@ def merge_into_staging(
     takedowns = read_takedowns(td_path)
 
     removed_tiles = []
+    removed_cells = 0
     if takedowns:
         for tok in list(files_map.keys()):
             kept = [f for f in files_map[tok] if f not in takedowns]
@@ -73,6 +74,7 @@ def merge_into_staging(
                 files_map[tok] = kept
             else:
                 del files_map[tok]
+                removed_cells += 1
 
     # 2. Add newly validated community tiles (never overwrite an existing different tile!)
     stage_dir.mkdir(parents=True, exist_ok=True)
@@ -111,8 +113,7 @@ def merge_into_staging(
         manifest["total_mb"] = round(sum(s["bytes"] for s in stats.values()) / 1e6, 2)
 
     new_cells = sorted(files_map.keys())
-    gone = {k for k in manifest["files"] if k not in files_map}
-    if len(new_cells) < old_cell_count - len(gone):
+    if len(new_cells) < old_cell_count - removed_cells:
         raise RuntimeError(f"Refusing to publish: cell count dropped {old_cell_count} -> {len(new_cells)} without takedowns.txt")
 
     manifest["cells"] = new_cells

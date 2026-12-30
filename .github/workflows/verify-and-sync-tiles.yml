@@ -113,7 +113,7 @@ jobs:
           # Remove every tile named in .github/takedowns.txt, on every run, and stop if one is still there afterwards
           if [ -f /tmp/r2_stage/.takedowns_applied ]; then
             rclone delete r2:cornerstone-tiles --files-from /tmp/r2_stage/.takedowns_applied --s3-no-check-bucket
-            left=$(rclone lsf r2:cornerstone-tiles --files-from /tmp/r2_stage/.takedowns_applied)
+            left=$(rclone lsf r2:cornerstone-tiles --files-from /tmp/r2_stage/.takedowns_applied --s3-no-check-bucket)
             if [ -n "$left" ]; then echo "::error::These tiles are still public: $left"; exit 1; fi
           fi
           # The leaderboard and the live README pictures come last, so a problem with them never holds up tiles or takedowns
