@@ -31,6 +31,7 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     let session = ARSession()
     private let location = CLLocationManager(), fusion = Fusion(), ci = CIContext(), work = DispatchQueue(label: "photo", qos: .userInitiated)
     private var localVPS: LocalVPSRunner?
+    private var osmCompass: OSMCompassRunner?
     private var pose: Vio?, lastSentPose: Vio?, gpsRelaxed = false, busy = false, began = 0.0, newest = 0.0, lastPhoto = 0.0, lastDrawn = 0.0, name = "", server = "", keep = true, run = 0, turning = 0.0, before: (t: Double, yaw: Double)?
     private var compassYaw: Double?, compassAt: Double = 0.0
     private var sharpHistory: [(t: Double, score: Double)] = [], lastSharpSample: Double = 0.0, luckyDeadline: Double? = nil
@@ -43,10 +44,12 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         if localCDN {
             guard !server.isEmpty, let runner = LocalVPSRunner(cdnURLString: server) else { note = "Enter your static map host URL (e.g. https://tiles.kieransaunders.com)"; return }
             self.localVPS = runner
+            if self.osmCompass == nil { self.osmCompass = OSMCompassRunner() }
             begin(server, false)
             if !runner.modelsReady { note = "Add CoreML models (run tools/export_coreml_vps.py) — GPS+VIO active" }
         } else {
             self.localVPS = nil
+            self.osmCompass = nil
             guard !server.isEmpty, URL(string: server + "/locate")?.host != nil else { note = "The server address is not valid"; return }
             begin(server, keep)
         }
@@ -64,14 +67,14 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private func begin(_ server: String, _ keep: Bool) {
         self.server = server; self.keep = keep; before = nil; turning = 0; let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd-HH-mm-ss"; name = "app-" + f.string(from: Date())
         path = []; gpsPath = []; marks = []; corners = 0; gpsOff = nil; sure = 0; asked = 0; busy = false; pose = nil; lastSentPose = nil; gpsRelaxed = false; run += 1; fusion.clear()
-        compassYaw = nil; compassAt = 0; sharpHistory.removeAll(); lastSharpSample = 0; luckyDeadline = nil; localVPS?.resetRigCache()
+        compassYaw = nil; compassAt = 0; sharpHistory.removeAll(); lastSharpSample = 0; luckyDeadline = nil; localVPS?.resetRigCache(); osmCompass?.reset()
         location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone
         location.requestWhenInUseAuthorization(); location.startUpdatingLocation(); if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }; awake(true)
         let c = ARWorldTrackingConfiguration(); c.worldAlignment = .gravity; c.planeDetection = []; if let f = ARWorldTrackingConfiguration.supportedVideoFormats.filter({ $0.imageResolution.width == 1920 && $0.imageResolution.height == 1440 }).min(by: { $0.framesPerSecond < $1.framesPerSecond }) { c.videoFormat = f }  // 4:3 uses the full sensor height (~15-20% wider portrait FOV in both live and recording modes)
         session.run(c, options: [.resetTracking, .removeExistingAnchors]); began = ProcessInfo.processInfo.systemUptime; on = true; note = "Walk on, the camera facing along the street"
     }
 
-    func stop() { on = false; session.pause(); location.stopUpdatingLocation(); location.stopUpdatingHeading(); localVPS?.resetRigCache(); luckyDeadline = nil; awake(false); source = "Stopped"; if let r = recorder { recorder = nil; note = r.failure.map { "Recording stopped: " + $0 } ?? ""; r.finish { NotificationCenter.default.post(name: .recorded, object: nil) } } }
+    func stop() { on = false; session.pause(); location.stopUpdatingLocation(); location.stopUpdatingHeading(); localVPS?.resetRigCache(); osmCompass?.reset(); luckyDeadline = nil; awake(false); source = "Stopped"; if let r = recorder { recorder = nil; note = r.failure.map { "Recording stopped: " + $0 } ?? ""; r.finish { NotificationCenter.default.post(name: .recorded, object: nil) } } }
 
     private func awake(_ yes: Bool) { DispatchQueue.main.async { Awake.live = yes } }
 
@@ -123,7 +126,7 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
 
     func session(_ session: ARSession, didFailWithError error: Error) { note = "Camera: " + error.localizedDescription; stop() }
     func sessionWasInterrupted(_ session: ARSession) { if recorder != nil { stop(); note = "Recording saved. It stopped because the app left the screen." } }  // ARKit starts from zero afterwards: better a new recording
-    func sessionInterruptionEnded(_ session: ARSession) { if on { run += 1; pose = nil; lastSentPose = nil; gpsRelaxed = false; busy = false; luckyDeadline = nil; sharpHistory.removeAll(); localVPS?.resetRigCache(); fusion.reset(); location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone; session.run(session.configuration!, options: [.resetTracking, .removeExistingAnchors]); began = ProcessInfo.processInfo.systemUptime } }
+    func sessionInterruptionEnded(_ session: ARSession) { if on { run += 1; pose = nil; lastSentPose = nil; gpsRelaxed = false; busy = false; luckyDeadline = nil; sharpHistory.removeAll(); localVPS?.resetRigCache(); osmCompass?.reset(); fusion.reset(); location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone; session.run(session.configuration!, options: [.resetTracking, .removeExistingAnchors]); began = ProcessInfo.processInfo.systemUptime } }
 
     private func show() {
         guard let a = fusion.now(), let o = fusion.origin else { source = Fusion.Source.none.rawValue; return }
@@ -172,7 +175,9 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             let uprightImg = CIImage(cvPixelBuffer: buffer).oriented(CGImagePropertyOrientation(rawValue: turned.rawValue)!)
             let fovDeg = across * 180.0 / .pi
             let gpsAcc = max(5.0, g.horizontalAccuracy)
+            let gpsCoord = g.coordinate
             let ts = frame.timestamp
+            let compassFallback = self.osmCompass
             Task.detached(priority: .userInitiated) { [weak self] in
                 let (res, ms, msg) = await local.localize(
                     uprightImage: uprightImg, fovDeg: fovDeg, gCam: upCam,
@@ -180,6 +185,25 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                     gpsAccuracyM: gpsAcc, compassYawDeg: freshCompass,
                     vioPred: vioPred, vioPose: vioPose, timestamp: ts
                 )
+                // Tier-2 fallback: when Tier-1 3D VPS cannot match (unmapped street or no match),
+                // run on-device Cornerstone-Compass v2 (OSM Neural BEV + 5-frame ARKit VIO) to fix GPS & heading.
+                var compFix: CompassFix? = nil
+                var finalMs = ms
+                var finalMsg = msg
+                let vpsMissed = (res == nil || !(res!.sure))
+                if vpsMissed, let compassFallback, compassFallback.modelsAvailable {
+                    let cOut = await compassFallback.localize(
+                        uprightImage: uprightImg, fovDeg: fovDeg,
+                        lat: gpsCoord.latitude, lon: gpsCoord.longitude,
+                        gpsAccuracyM: gpsAcc, compassYawDeg: freshCompass,
+                        vio: v, timestamp: ts
+                    )
+                    compFix = cOut.fix
+                    finalMs += cOut.ms
+                    if cOut.fix != nil || msg.hasPrefix("This area isn't mapped") {
+                        finalMsg = cOut.message
+                    }
+                }
                 await MainActor.run { [weak self] in
                     guard let self, mine == self.run, self.on else { return }
                     self.busy = false
@@ -188,8 +212,11 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                         self.sure += 1
                         self.corners = res.inliers
                         self.fusion.sawVPS(lat: res.lat, lon: res.lon, up: res.alt, yaw: res.yawDeg, corners: res.inliers, at: v)
+                    } else if let fix = compFix {
+                        self.corners = 0
+                        self.fusion.sawCompass(lat: fix.lat, lon: fix.lon, yaw: fix.yawDeg, sdPos: fix.sdPosM, sdYawDeg: fix.sdYawDeg, at: v)
                     }
-                    self.note = "\(msg) (\(Int(ms)) ms on-device)."
+                    self.note = "\(finalMsg) (\(Int(finalMs)) ms on-device)."
                 }
             }
             return
@@ -230,8 +257,14 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             // Fast <0.1 ms manifest check on every GPS tick so "Not mapped" appears within ~1 s of leaving a mapped street
             if let local = self.localVPS, let mapped = local.isLocationMapped(lat: l.coordinate.latitude, lon: l.coordinate.longitude, radiusM: 35.0) {
                 if !mapped {
-                    note = "This area isn't mapped yet — only community-mapped streets are supported"
-                } else if note.hasPrefix("This area isn't mapped") {
+                    if self.osmCompass?.modelsAvailable == true {
+                        if !note.hasPrefix("OSM Compass") {
+                            note = "Unmapped street — OSM neural compass active"
+                        }
+                    } else {
+                        note = "This area isn't mapped yet — only community-mapped streets are supported"
+                    }
+                } else if note.hasPrefix("This area isn't mapped") || note.hasPrefix("Unmapped street") {
                     note = "Walk on, the camera facing along the street"
                 }
             }

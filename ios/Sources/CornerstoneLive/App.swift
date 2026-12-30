@@ -136,7 +136,10 @@ struct Main: View {
                             .background(.ultraThinMaterial, in: Capsule()).foregroundStyle(Color.stone).padding(.top, 12).padding(.leading, 16)
                     }
                     .overlay(alignment: .topTrailing) {
-                        if t.note.hasPrefix("This area isn't mapped") {
+                        if t.source.hasPrefix("OSM") {
+                            Label("OSM Compass", systemImage: "safari.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 9)
+                                .background(Color.gold, in: Capsule()).foregroundStyle(Color.bottle).padding(.top, 12).padding(.trailing, 16)
+                        } else if t.note.hasPrefix("This area isn't mapped") {
                             Label("Not mapped", systemImage: "map.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 9)
                                 .background(Color.brick, in: Capsule()).foregroundStyle(Color.stone).padding(.top, 12).padding(.trailing, 16)
                         }
@@ -181,7 +184,7 @@ struct Main: View {
     private var line: String {
         if !t.smooth { return "Hard to track here. Move slowly, or find more light." }
         if wide, t.gpsOff != nil { return "GPS is off by about this much here" }
-        if t.note.hasPrefix("Server") || t.note.hasPrefix("GPS") || t.note.hasPrefix("Camera") || t.note.hasPrefix("Add CoreML") || t.note.hasPrefix("No S2") || t.note.hasPrefix("No map") || t.note.hasPrefix("This area") { return t.note }
+        if t.note.hasPrefix("Server") || t.note.hasPrefix("GPS") || t.note.hasPrefix("Camera") || t.note.hasPrefix("Add CoreML") || t.note.hasPrefix("No S2") || t.note.hasPrefix("No map") || t.note.hasPrefix("This area") || t.note.hasPrefix("Unmapped street") || t.note.hasPrefix("OSM Compass") { return t.note }
         return locked ? "\(t.corners) corners match · map-relative precision (~20–50 cm OSM offset)." : "Point the camera along the road and keep walking."
     }
 

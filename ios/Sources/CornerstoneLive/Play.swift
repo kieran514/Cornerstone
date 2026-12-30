@@ -439,10 +439,12 @@ struct WalkScreen: View {
     @StateObject private var sight = Sight()
     @State private var small: MapCameraPosition = .automatic
     private var locked: Bool { t.source.hasPrefix("VPS") }
+    private var compassLocked: Bool { t.source.hasPrefix("OSM") }
     private var mapped: Bool { t.here.map { coverage.mapped.contains(Square.at($0.latitude, $0.longitude)) } ?? false }
     private var line: (String, String) {
         if game.driving { return (L("driving"), "") }; if !game.flash.isEmpty { return (game.flash, "") }; if t.note.hasPrefix("Allow location") { return (L("location_off"), "") }; if t.note.hasPrefix("Camera") { return (L("camera_off"), "") }
         if !t.smooth { return (L("slow"), "") }; if sight.near { return (L("key_near"), L("key_hold")) }; if locked { return (L("locked"), t.gpsOff.map { L("gps_off", length($0, fine: true)) } ?? "") }
+        if compassLocked { return ("OSM Compass", "±\(max(2, Int(t.error.rounded()))) m · unmapped street") }
         return t.trouble.isEmpty ? (L("look"), "") : (L(t.trouble), "")
     }
 
