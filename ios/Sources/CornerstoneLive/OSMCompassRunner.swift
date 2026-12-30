@@ -19,7 +19,7 @@ final class OSMCompassRunner {
 
     // Cached map embedding so CompassOSM + map 2D FFT runs at most once every ~15 m walked
     private var mapCenter: (lat: Double, lon: Double)?
-    private var cachedTemp: Float = 28.88
+    private var cachedTemp: Float = 33.78
     private var lastOSMData: (token: String, data: Data)?
     private var overpassBackoffUntil: Date = .distantPast
     private let maxOSMBytes = 2_097_152  // 2 MB hard safety cap
@@ -218,12 +218,13 @@ final class OSMCompassRunner {
             return (nil, 0, "This area isn't mapped yet — only community-mapped streets are supported")
         }
 
-        // 1. Render square-padded 280x280 tensor + dark-frame guard (Compass v2 is daytime-trained)
+        // 1. Render square-padded 280x280 tensor + pitch-black guard (Compass v3 handles day + lit night;
+        //    real streetlamp night median luma is ~22.5/255, so < 12/255 only skips pocket / unlit pitch-black frames)
         guard let imgPrep = renderSquare280(uprightImage, fovDeg: fovDeg) else {
             return (nil, Date().timeIntervalSince(t0) * 1000, "OSM Compass preprocess failed")
         }
-        if imgPrep.meanLuma < (28.0 / 255.0) {
-            return (nil, Date().timeIntervalSince(t0) * 1000, "Unmapped street (too dark for OSM compass — GPS+VIO active)")
+        if imgPrep.meanLuma < (12.0 / 255.0) {
+            return (nil, Date().timeIntervalSince(t0) * 1000, "Unmapped street (pitch black — GPS+VIO active)")
         }
 
         // 2. Ensure OSM map embedding is encoded & FFT-cached within 15 m of current GPS

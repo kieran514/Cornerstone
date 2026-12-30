@@ -418,14 +418,14 @@ def test_coreml_compass_wrappers_exact_parity():
 
     ckpt_candidates = [
         Path(os.environ["COMPASS_CKPT"]) if os.environ.get("COMPASS_CKPT") else None,
+        ROOT.parent / "experiments/selfteach/autocompass_v3/best_night.pt",
         ROOT.parent / "experiments/selfteach/autocompass_v2/best.pt",
-        Path("/media/kieran/SSDNEW/Autocompass/experiments/selfteach/autocompass_v2/best.pt"),
     ]
     ckpt = next((p for p in ckpt_candidates if p is not None and p.is_file()), None)
     if ckpt is None:
-        pytest.skip("local autocompass_v2 checkpoint not present in CI")
+        pytest.skip("local autocompass checkpoint not present in CI")
 
-    ck = torch.load(ckpt, map_location="cpu", weights_only=True)
+    ck = torch.load(ckpt, map_location="cpu", weights_only=False)
     compass = CornerstoneCompassV2(
         feat_dim=int(ck.get("feat_dim", 24)),
         n_rot=int(ck.get("n_rot", 64)),
