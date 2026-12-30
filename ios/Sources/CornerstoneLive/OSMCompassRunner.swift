@@ -4,8 +4,8 @@ import Foundation
 
 /// On-device iOS Tier-2 fallback runner powered by Apache-2.0 Cornerstone-Compass v2:
 ///   1. Runs ONLY when the user's current street has no `.cbin` S2 tile (unmapped street anywhere on Earth).
-///   2. Downloads a tiny (~10-20 KB) Overpass OpenStreetMap JSON around noisy GPS (cached locally by S2 cell,
-///      primary + fallback Overpass mirror, rate-limit backoff).
+///   2. Downloads Overpass OpenStreetMap JSON for the whole S2 square the phone is in, so the exact position is never sent
+///      (cached locally by square, primary + fallback Overpass mirror, rate-limit backoff).
 ///   3. Rasterizes (area, way, node) into 128x128x3 via pure-Swift `OSMRasterizer`, runs `CompassOSM.mlpackage`
 ///      (cached while within 15 m of patch center) and `CompassBEV.mlpackage` on Apple Neural Engine.
 ///   4. Runs `CompassMatcher` 3-DoF FFT correlation + 5-frame ARKit VIO rigid fusion + calibrated Bayesian priors.
@@ -22,7 +22,9 @@ final class OSMCompassRunner {
     private var cachedTemp: Float = 33.78
     private var lastOSMData: (token: String, data: Data)?
     private var overpassBackoffUntil: Date = .distantPast
-    private let maxOSMBytes = 2_097_152  // 2 MB hard safety cap
+    private let turn = Turn(), restart = Guarded(false)
+    private static let freshDays = 30.0  // after this a saved square is asked for again; the old one is used if that fails
+    private let maxOSMBytes = 4_194_304  // 4 MB hard safety cap (a dense city-centre square is about 1 MB)
 
     private static let overpassEndpoints = [
         "https://overpass-api.de/api/interpreter",
@@ -31,7 +33,9 @@ final class OSMCompassRunner {
 
     init() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        self.cacheDir = caches.appendingPathComponent("CornerstoneOSMCache", isDirectory: true)
+        // Older versions kept files centred on the exact position, which also missed part of the square: remove them.
+        try? FileManager.default.removeItem(at: caches.appendingPathComponent("CornerstoneOSMCache", isDirectory: true))
+        self.cacheDir = caches.appendingPathComponent("CornerstoneOSMSquares", isDirectory: true)
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
 
         self.modelLoadTask = Task.detached(priority: .utility) {
@@ -60,10 +64,8 @@ final class OSMCompassRunner {
         return hasB && hasO
     }
 
-    func reset() {
-        matcher.reset()
-        mapCenter = nil
-    }
+    /// Forget the frames of the walk so far (session start, stop, interruption). It happens before the next photo: a photo may still be using them.
+    func reset() { restart.set(true) }
 
     private func ensureModels() async -> (MLModel, MLModel)? {
         if let b = bevModel, let o = osmModel { return (b, o) }
@@ -75,26 +77,22 @@ final class OSMCompassRunner {
         return (b, o)
     }
 
-    /// Fetch or load cached Overpass OSM JSON covering +-75 m around `(lat, lon)`.
+    /// Fetch or load cached Overpass OSM JSON for the S2 square holding `(lat, lon)`. Only the square is sent, never the position.
     private func fetchOSMJSON(lat: Double, lon: Double) async -> Data? {
-        let tok = S2.token(lat: lat, lon: lon, level: 16)
+        let tok = Square.at(lat, lon)
         if let mem = lastOSMData, mem.token == tok { return mem.data }
 
         let local = cacheDir.appendingPathComponent("\(tok).json")
-        if let d = try? Data(contentsOf: local), !d.isEmpty, d.count <= maxOSMBytes {
-            lastOSMData = (tok, d)
-            return d
+        let saved = (try? Data(contentsOf: local)).flatMap { $0.count <= maxOSMBytes && OSMRequest.usable($0) ? $0 : nil }
+        let age = ((try? FileManager.default.attributesOfItem(atPath: local.path))?[.modificationDate] as? Date).map { Date().timeIntervalSince($0) / 86400 } ?? .infinity
+        if let saved, age < Self.freshDays {
+            lastOSMData = (tok, saved)
+            return saved
         }
-        guard Date() >= overpassBackoffUntil else { return nil }
+        guard Date() >= overpassBackoffUntil else { return saved }
 
-        let dLat = 75.0 / 111_195.0
-        let dLon = 75.0 / max(1000.0, 111_195.0 * cos(lat * .pi / 180.0))
-        let s = String(format: "%.6f", lat - dLat)
-        let n = String(format: "%.6f", lat + dLat)
-        let w = String(format: "%.6f", lon - dLon)
-        let e = String(format: "%.6f", lon + dLon)
-        let query = "[out:json][timeout:6];(node(\(s),\(w),\(n),\(e));way(\(s),\(w),\(n),\(e)););out body;>;out skel qt;"
-        guard let bodyData = ("data=" + (query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")).data(using: .utf8) else { return nil }
+        guard let query = OSMRequest.query(tok),
+              let bodyData = ("data=" + (query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")).data(using: .utf8) else { return saved }
 
         for endpoint in Self.overpassEndpoints {
             guard let url = URL(string: endpoint) else { continue }
@@ -104,18 +102,14 @@ final class OSMCompassRunner {
             req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             req.setValue("Cornerstone-iOS/1.0 (https://github.com/kieran514/Cornerstone)", forHTTPHeaderField: "User-Agent")
             if let (data, resp) = try? await URLSession.shared.data(for: req),
-               let http = resp as? HTTPURLResponse {
-                if (200..<300).contains(http.statusCode), !data.isEmpty, data.count <= maxOSMBytes {
-                    try? data.write(to: local, options: .atomic)
-                    lastOSMData = (tok, data)
-                    return data
-                }
-                if http.statusCode == 429 || http.statusCode == 504 {
-                    overpassBackoffUntil = Date().addingTimeInterval(20.0)
-                }
+               let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode), data.count <= maxOSMBytes, OSMRequest.usable(data) {
+                try? data.write(to: local, options: .atomic)
+                lastOSMData = (tok, data)
+                return data
             }
         }
-        return nil
+        overpassBackoffUntil = Date().addingTimeInterval(20.0)  // whatever went wrong, not again with every photo
+        return saved
     }
 
     /// Aspect-preserving square-padded 280x280 ImageNet-normalized tensor + exact adjusted horizontal FOV in radians.
@@ -212,6 +206,16 @@ final class OSMCompassRunner {
         compassYawDeg: Double?,
         vio: Vio,
         timestamp: Double
+    ) async -> (fix: CompassFix?, ms: Double, message: String) {
+        await turn.take()
+        if restart.swap(false) { matcher.reset(); mapCenter = nil }
+        let answer = await look(uprightImage, fovDeg, lat, lon, gpsAccuracyM, compassYawDeg, vio, timestamp)
+        await turn.give()
+        return answer
+    }
+
+    private func look(
+        _ uprightImage: CIImage, _ fovDeg: Double, _ lat: Double, _ lon: Double, _ gpsAccuracyM: Double, _ compassYawDeg: Double?, _ vio: Vio, _ timestamp: Double
     ) async -> (fix: CompassFix?, ms: Double, message: String) {
         let t0 = Date()
         guard let (bevM, osmM) = await ensureModels() else {

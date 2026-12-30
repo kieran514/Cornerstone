@@ -4,6 +4,7 @@ import Foundation
 // Reads commands on stdin and emits machine-parseable results on stdout for pytest verification.
 // Commands:
 //   RASTER <json_path> <centerLat> <centerLon> <out_bin_path>
+//   QUERY <lat> <lon>
 //   RASTER_RAW <base64_json> <centerLat> <centerLon>
 //   CORR <map_f32_bin> <bev_f32_bin> <val_f32_bin> <temp> <compass_deg_or_nan> <half_cone> <out_f32_bin>
 //   DECODE <scores_f32_bin> <temp> <lat> <lon> <gpsE> <gpsN> <gpsSig> <compass_deg_or_nan> <n_frames>
@@ -41,6 +42,13 @@ while let line = readLine() {
         } else {
             print("NIL")
         }
+
+    case "QUERY":
+        let tok = Square.at(Double(q[1])!, Double(q[2])!)
+        print("\(tok) \(OSMRequest.query(tok) ?? "NIL")")
+
+    case "USABLE":
+        print(OSMRequest.usable(Data(base64Encoded: q.count > 1 ? q[1] : "") ?? Data()))
 
     case "RASTER_RAW":
         let data = Data(base64Encoded: q[1]) ?? Data()

@@ -8,6 +8,7 @@ strictly >500 m outside all residential privacy boxes):
 """
 from __future__ import annotations
 
+import os
 import csv
 import io
 import math
@@ -136,7 +137,7 @@ def _load_scene_bham_day(n_frames: int = 12) -> dict:
 
 
 def _load_scene_bham_night(n_frames: int = 12) -> dict:
-    nw = Path("/media/kieran/SSDNEW/Autocompass/phone/recordings/street-2026-12-28-16-53-07")
+    nw = Path(os.environ["CORNERSTONE_NIGHT_WALK"])  # folder of a recording made with the app
     rows = [r for r in csv.DictReader((nw / "gps.csv").open()) if 150.0 <= float(r["t"]) <= 171.0 and float(r["accuracy"]) < 25]
     # Pick 12 evenly spaced timestamps strictly >500 m outside all privacy boxes (cell 4870a510d)
     idxs = np.linspace(0, len(rows) - 1, n_frames).astype(int)

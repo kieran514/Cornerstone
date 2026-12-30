@@ -3,9 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Cornerstone — Photo-Free Community Visual Positioning Explorer</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<title>Cornerstone: Photo-Free Community Street Maps</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <style>
   :root {
     --bg: #0c0f13;
@@ -120,10 +119,10 @@
     background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
     display: flex; flex-direction: column; gap: 10px;
   }
-  .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .kv { background: rgba(0,0,0,0.22); border-radius: 8px; padding: 8px 10px; }
   .kv .k { font-size: 11px; color: var(--muted); }
-  .kv .v { font-size: 14px; font-weight: 700; font-family: var(--mono); }
+  .kv .v { overflow-wrap: anywhere; font-size: 14px; font-weight: 700; font-family: var(--mono); }
   .note-box {
     font-size: 12px; color: var(--muted); background: rgba(244,195,90,0.07);
     border: 1px solid rgba(244,195,90,0.2); border-radius: 10px; padding: 10px 12px;
@@ -132,9 +131,9 @@
   /* 3D Point Cloud */
   .cloud-grid { display: grid; grid-template-columns: 1fr 340px; }
   @media (max-width: 960px) { .cloud-grid { grid-template-columns: 1fr; } }
-  .cloud-stage { position: relative; height: 430px; background: radial-gradient(circle at 50% 45%, #18202a 0%, #0b0e12 75%); cursor: grab; }
+  .cloud-stage { position: relative; min-height: 430px; background: radial-gradient(circle at 50% 45%, #18202a 0%, #0b0e12 75%); cursor: grab; }
   .cloud-stage:active { cursor: grabbing; }
-  #cloud-canvas { width: 100%; height: 100%; display: block; }
+  #cloud-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
   .cloud-hud {
     position: absolute; left: 14px; bottom: 14px; display: flex; gap: 8px; flex-wrap: wrap;
   }
@@ -142,6 +141,13 @@
     position: absolute; top: 14px; left: 14px; font-size: 11.5px; font-family: var(--mono);
     color: var(--muted); background: rgba(12,15,19,0.75); padding: 6px 10px; border-radius: 8px;
     border: 1px solid var(--border);
+  }
+  @media (max-width: 720px) {
+    .map-controls { left: 58px; justify-content: flex-end; }
+    .cloud-hint { display: none; }
+    #cloud-legend { left: 14px; }
+    table.pioneer-table th, table.pioneer-table td { padding-left: 9px; padding-right: 9px; }
+    .pioneer-table th:nth-child(4), .pioneer-table td:nth-child(4) { display: none; }  /* The estimated length */
   }
   .spec-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
   .spec-row {
@@ -217,7 +223,7 @@
       <div class="brand-mark">C</div>
       <div>
         <h1>Cornerstone Explorer</h1>
-        <span>Photo-free 3D street positioning · 100% on-device iOS</span>
+        <span>Photo-free street positioning, worked out on your iPhone</span>
       </div>
     </div>
     <div class="nav-links">
@@ -235,17 +241,20 @@
   <!-- HERO -->
   <section class="hero">
     <div>
-      <div class="eyebrow"><span class="dot-live"></span> Live Static S2 CDN · Zero Simulated Data</div>
-      <h2>Every mapped street turns from grey to colour — with zero photos stored.</h2>
+      <div class="eyebrow"><span class="dot-live"></span> Open Source · Photo-Free</div>
+      <h2>Every mapped street turns from grey to colour, with no photos stored.</h2>
       <p>
-        Cornerstone maps streets into tiny, privacy-masked binary <code>.cbin</code> S2 cells (~150 KB each) holding only quantized 3D architectural corners and compact fingerprints. Your iPhone downloads cells once and locks position &amp; heading 100% on-device.
+        Each mapped square is one or more small files (about 200 KB each) of 3D corners and compact fingerprints. Your iPhone downloads the squares around you, keeps them for offline use, and works out your position and heading on the phone itself.
+      </p>
+      <p style="margin-top:10px;">
+        <strong>On mapped streets</strong>, typical error is 9 cm in clear weather, 16 cm in rain, 26 cm in snow and 70 cm at night, when 29% of photos couldn't be placed (Boreas driving dataset). <strong>On streets not mapped yet</strong>, it uses OpenStreetMap instead: 3.7 m and 3° in replays on a PC with simulated city GPS error.
       </p>
     </div>
     <div class="stats-grid">
-      <div class="stat"><div class="val" id="stat-cells">—</div><div class="lbl">Live S2 Level-16 Cells</div></div>
-      <div class="stat"><div class="val" id="stat-km">—</div><div class="lbl">Est. Mapped Street km</div></div>
-      <div class="stat"><div class="val" id="stat-mb">—</div><div class="lbl">Total Static CDN Size</div></div>
-      <div class="stat"><div class="val" style="color:var(--emerald)">0</div><div class="lbl">Photos Stored on CDN</div></div>
+      <div class="stat"><div class="val" id="stat-cells">—</div><div class="lbl">Mapped Squares</div></div>
+      <div class="stat"><div class="val" id="stat-km">—</div><div class="lbl">Estimated Street Length</div></div>
+      <div class="stat"><div class="val" id="stat-mb">—</div><div class="lbl">Total Size of All Tiles</div></div>
+      <div class="stat"><div class="val" style="color:var(--emerald)">0</div><div class="lbl">Photos Stored</div></div>
     </div>
   </section>
 
@@ -253,45 +262,46 @@
   <section id="coverage">
     <div class="section-head">
       <div>
-        <h3>1. Live Grey-to-Colour Coverage Map</h3>
-        <p>Click any mapped S2 level-16 cell to inspect real views, 3D corner counts, tile size, and verified Pioneer attribution.</p>
+        <h3>1. Live Coverage Map</h3>
+        <p>Every coloured square is mapped. Choose one to see how many camera views and 3D corners it holds, and who added it.</p>
       </div>
-      <div style="font-size:12px; color:var(--muted); font-family:var(--mono)" id="cdn-sync-status">Loaded public snapshot</div>
+      <div style="font-size:12px; color:var(--muted); font-family:var(--mono)" id="cdn-sync-status">Loading the live map…</div>
     </div>
     <div class="card map-grid">
       <div class="map-wrap map-grey" id="map-wrap">
         <div id="coverage-map"></div>
         <div class="map-controls">
-          <button class="pill-btn active" id="btn-grey">Grey-to-Colour</button>
-          <button class="pill-btn" id="btn-color">Standard OSM</button>
+          <button class="pill-btn active" id="btn-grey">Grey Map</button>
+          <button class="pill-btn" id="btn-color">Colour Map</button>
           <button class="pill-btn" id="btn-bham">Birmingham</button>
           <button class="pill-btn" id="btn-london">London</button>
-          <button class="pill-btn" id="btn-fit">All UK</button>
+          <button class="pill-btn" id="btn-fit">All Squares</button>
         </div>
       </div>
       <div class="map-sidebar">
         <div class="legend">
           <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted)">Legend</div>
-          <div class="legend-row"><span class="swatch" style="background:var(--terracotta)"></span> Core mapped S2 cell (<code>@kieran514</code>)</div>
-          <div class="legend-row"><span class="swatch" style="background:var(--gold)"></span> Open-street cell (Mapillary / Panoramax / KartaView <code>CC BY-SA 4.0</code>)</div>
-          <div class="legend-row"><span class="swatch" style="background:#374151"></span> Unmapped street (open for Pioneers)</div>
+          <div class="legend-row"><span class="swatch" style="background:var(--terracotta)"></span> <span>Filmed by a contributor</span></div>
+          <div class="legend-row"><span class="swatch" style="background:var(--gold)"></span> <span>Made from open street photos: Mapillary, Panoramax or KartaView (CC BY-SA 4.0)</span></div>
+          <div class="legend-row"><span class="swatch" style="background:#374151"></span> <span>Not mapped yet</span></div>
         </div>
         <div class="inspector-box" id="cell-inspector">
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em">Selected S2 Cell</span>
+            <span style="font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em">Selected Square</span>
             <code style="font-size:12.5px; color:var(--gold)" id="insp-token">—</code>
           </div>
           <div class="kv-grid">
-            <div class="kv"><div class="k">Keyframes</div><div class="v" id="insp-views">—</div></div>
+            <div class="kv"><div class="k">Camera Views</div><div class="v" id="insp-views">—</div></div>
             <div class="kv"><div class="k">3D Corners</div><div class="v" id="insp-pts">—</div></div>
             <div class="kv"><div class="k">Tile Size</div><div class="v" id="insp-kb">—</div></div>
             <div class="kv"><div class="k">Pioneer</div><div class="v" style="font-size:12.5px" id="insp-pioneer">—</div></div>
           </div>
-          <div style="font-size:11.5px; color:var(--muted); word-break:break-all; font-family:var(--mono)" id="insp-files"></div>
-          <a class="btn btn-primary" id="insp-cloud-btn" href="#cloud" style="justify-content:center; display:none;">Inspect Real 3D Corner Cloud →</a>
+          <div style="font-size:12px; color:var(--muted)" id="insp-source"></div>
+          <div style="font-size:11.5px; color:var(--muted); overflow-wrap:anywhere; font-family:var(--mono)" id="insp-files"></div>
+          <a class="btn btn-primary" id="insp-cloud-btn" href="#cloud" style="justify-content:center; display:none;">See Its 3D Corners →</a>
         </div>
         <div class="note-box">
-          <strong>Privacy masking:</strong> Gaps along streets are intentional fixed off-center residential privacy boxes (<code>--privacy-zones</code>) so private endpoints cannot be inferred from tile edges.
+          <strong>Privacy masking:</strong> Some gaps along streets are deliberate. Contributors leave out private places such as homes, in boxes that are off-centre so the place is harder to guess.
         </div>
       </div>
     </div>
@@ -301,8 +311,8 @@
   <section id="cloud">
     <div class="section-head">
       <div>
-        <h3>2. Inside a Photo-Free <code>.cbin</code> Tile (Real 3D Corner Cloud)</h3>
-        <p>Decoded directly from live public tile <code id="cloud-tile-name">4870a4abd.mly_r42.cbin</code>. <strong>No photo RGB colours exist in the file</strong> — dots are tinted purely by 3D height above the street.</p>
+        <h3>2. Inside a Photo-Free Tile</h3>
+        <p>The real 3D corners in the public tile <code id="cloud-tile-name" style="overflow-wrap:anywhere">4870a4abd.mly_r42.cbin</code>. <strong>The file holds no photo colours.</strong> The dots are coloured by height above the street.</p>
       </div>
     </div>
     <div class="card cloud-grid">
@@ -315,31 +325,31 @@
             <div style="display:flex; align-items:center; gap:7px; color:var(--muted);"><span style="width:9px; height:9px; border-radius:50%; background:#f4c35a;"></span> Building walls &amp; rooflines (&gt; 2.5 m)</div>
             <div style="display:flex; align-items:center; gap:7px; color:var(--muted);"><span style="width:9px; height:9px; border-radius:50%; background:#e06236;"></span> Road, kerbs &amp; lower facades (&le; 2.5 m)</div>
           </div>
-          <div style="display:flex; align-items:center; gap:7px; color:var(--muted); border-top:1px solid var(--border); padding-top:4px; margin-top:2px;"><span style="width:9px; height:9px; border-radius:50%; background:#34d399;"></span> Mapped camera path (22 poses)</div>
+          <div style="display:flex; align-items:center; gap:7px; color:var(--muted); border-top:1px solid var(--border); padding-top:4px; margin-top:2px;"><span style="width:9px; height:9px; border-radius:50%; background:#34d399;"></span> Camera path</div>
           <div style="display:flex; align-items:center; gap:7px; color:var(--muted);"><span style="width:12px; height:2px; background:#38bdf8;"></span> Camera look direction</div>
         </div>
         <div class="cloud-hud">
           <button class="pill-btn active" id="btn-orbit">Auto-Orbit</button>
-          <button class="pill-btn active" id="btn-frustums">Camera Frustums</button>
+          <button class="pill-btn active" id="btn-frustums">Camera Directions</button>
           <button class="pill-btn" id="btn-color-mode">Continuous Height Gradient</button>
           <button class="pill-btn" id="btn-reset-cam">Reset View</button>
         </div>
       </div>
       <div class="map-sidebar">
         <div>
-          <div style="font-size:14px; font-weight:700;">Exact Binary Layout (<code>CS2B v1</code>)</div>
+          <div style="font-size:14px; font-weight:700;">What the File Holds</div>
           <p style="font-size:12.5px; color:var(--muted); margin-top:4px;" id="cloud-source-note"></p>
         </div>
         <div class="spec-list">
-          <div class="spec-row"><span>Fixed Header + Zero Padding</span><code>96 bytes</code></div>
-          <div class="spec-row"><span>Mapped Camera Poses (SO(3))</span><code id="spec-views">—</code></div>
-          <div class="spec-row"><span>3D Architectural Corners (4 mm int16)</span><code id="spec-pts">—</code></div>
-          <div class="spec-row"><span>PQ-32 Descriptors (32 B / corner)</span><code>32 B × N</code></div>
-          <div class="spec-row"><span>Compressed Total Tile Size</span><code id="spec-kb">—</code></div>
-          <div class="spec-row"><span>Stored Photos / Faces / Plates</span><code style="color:var(--emerald)">0 bytes</code></div>
+          <div class="spec-row"><span>Header</span><code>96 bytes</code></div>
+          <div class="spec-row"><span>Camera Positions</span><code id="spec-views">—</code></div>
+          <div class="spec-row"><span>3D Corners (4 mm steps)</span><code id="spec-pts">—</code></div>
+          <div class="spec-row"><span>Fingerprints</span><code>32 bytes a corner</code></div>
+          <div class="spec-row"><span>Total Tile Size</span><code id="spec-kb">—</code></div>
+          <div class="spec-row"><span>Photos</span><code style="color:var(--emerald)">0 bytes</code></div>
         </div>
         <div class="note-box" style="margin-top:auto;">
-          <strong>Why corner clouds instead of Gaussian splats?</strong> A 150 m splat takes ~9 MB and smears off-path. A Cornerstone <code>.cbin</code> tile takes ~0.15 MB (60× smaller), stores zero photos, and runs straight on Apple's Neural Engine.
+          <strong>Photo-free, not secret:</strong> People and vehicles are masked out before a tile is made, and no photo is kept. A rough idea of the scene can still be worked out from the corners.
         </div>
       </div>
     </div>
@@ -349,13 +359,13 @@
   <section id="proof">
     <div class="section-head">
       <div>
-        <h3>3. Real ALIKED-N16 + LightGlue Localization Proof</h3>
-        <p>Authentic geometric matches computed by Cornerstone's commercial Apache-2.0 stack on public Day, Snow, and Pitch-Night streets — zero simulated overlays.</p>
+        <h3>3. Matching Real Street Photos</h3>
+        <p>How Cornerstone recognises a street: it finds the same corners in two photos. These pairs show the matching step only, photo to photo. On the phone, the photo is matched to a tile.</p>
       </div>
     </div>
     <div class="card">
       <div class="tabs" id="proof-tabs"></div>
-      <div class="proof-body">
+      <div class="proof-body" id="proof-body">
         <div class="proof-top">
           <div>
             <span class="eyebrow" style="margin-bottom:6px;" id="proof-badge"></span>
@@ -364,10 +374,10 @@
           </div>
           <div class="proof-controls">
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-              <input type="checkbox" id="toggle-lines" checked /> Show Inlier Lines
+              <input type="checkbox" id="toggle-lines" checked /> Show Matches
             </label>
             <label style="display:flex; align-items:center; gap:8px;">
-              Min Score: <input type="range" id="score-slider" min="0.1" max="0.9" step="0.05" value="0.25" />
+              Minimum Score: <input type="range" id="score-slider" min="0.1" max="0.9" step="0.05" value="0.25" />
               <code id="score-val" style="color:var(--gold); width:32px;">0.25</code>
             </label>
           </div>
@@ -376,12 +386,12 @@
         <div class="proof-stage" id="proof-stage">
           <div class="proof-imgs">
             <div class="proof-pane" id="pane-q">
-              <img id="img-q" alt="Query street photo" />
-              <div class="pane-tag" id="lbl-q">Query</div>
+              <img id="img-q" alt="First street photo" />
+              <div class="pane-tag" id="lbl-q">First photo</div>
             </div>
             <div class="proof-pane" id="pane-r">
-              <img id="img-r" alt="Reference map view" />
-              <div class="pane-tag" id="lbl-r">Mapped View</div>
+              <img id="img-r" alt="Second street photo" />
+              <div class="pane-tag" id="lbl-r">Second photo</div>
             </div>
           </div>
           <svg id="proof-svg"></svg>
@@ -389,15 +399,15 @@
 
         <div class="proof-metrics">
           <div class="metric-card">
-            <div class="m-lbl">Verified Geometric Inliers (RANSAC)</div>
+            <div class="m-lbl">Matches That Agree</div>
             <div class="m-val" style="color:var(--emerald); font-family:var(--mono)" id="m-inliers">—</div>
           </div>
           <div class="metric-card">
-            <div class="m-lbl">Measured Accuracy</div>
-            <div class="m-val" id="m-err">—</div>
+            <div class="m-lbl">Accuracy</div>
+            <div class="m-val" style="font-size:13px; font-weight:500; color:var(--muted)" id="m-err">—</div>
           </div>
           <div class="metric-card">
-            <div class="m-lbl">Why It Matters</div>
+            <div class="m-lbl">What This Shows</div>
             <div class="m-val" style="font-size:13px; font-weight:500; color:var(--muted)" id="m-note">—</div>
           </div>
         </div>
@@ -413,12 +423,12 @@
         <div style="padding:18px 18px 10px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
           <div>
             <h3 style="font-size:17px; font-weight:700;">Verified Map Pioneers</h3>
-            <p style="font-size:12.5px; color:var(--muted);">Credited to who processed &amp; submitted the PR-merged <code>.cbin</code> tiles (photo source licences stay in attribution; raw recordings do not count).</p>
+            <p style="font-size:12.5px; color:var(--muted);">The people who made and submitted the merged tiles. Recordings that were not turned into tiles do not count.</p>
           </div>
         </div>
         <table class="pioneer-table">
           <thead>
-            <tr><th>#</th><th>Pioneer</th><th>S2 Cells</th><th>Est. km</th><th>3D Corners</th></tr>
+            <tr><th>#</th><th>Pioneer</th><th>Squares</th><th>Length</th><th>3D Corners</th></tr>
           </thead>
           <tbody id="pioneer-rows"></tbody>
         </table>
@@ -427,28 +437,28 @@
       <div class="card">
         <div style="padding:18px 18px 10px; border-bottom:1px solid var(--border);">
           <h3 style="font-size:17px; font-weight:700;">Add Your Street in 3 Steps</h3>
-          <p style="font-size:12.5px; color:var(--muted);">No Linux GPU required — use our free Google Colab T4 notebook.</p>
+          <p style="font-size:12.5px; color:var(--muted);">No graphics card needed. Our notebook runs free on Google Colab.</p>
         </div>
         <div class="steps-list">
           <div class="step-item">
             <div class="step-num">1</div>
             <div>
               <h4>Record a walk or dashcam clip</h4>
-              <p>Use Cornerstone iOS Developer Mode (includes ARKit VIO + GPS) or any standard dashcam/phone <code>.mp4</code>.</p>
+              <p>Use Developer mode in the iPhone app (it saves motion and GPS too) or any standard dashcam/phone <code>.mp4</code>.</p>
             </div>
           </div>
           <div class="step-item">
             <div class="step-num">2</div>
             <div>
               <h4>Map &amp; mask in Google Colab (Free T4 GPU)</h4>
-              <p>Run <code>Cornerstone_Map_Colab.ipynb</code>, add off-center privacy boxes around home/work, and export verified photo-free <code>.cbin</code> tiles.</p>
+              <p>Run <code>Cornerstone_Map_Colab.ipynb</code>, add off-centre privacy boxes around home and work, and export photo-free <code>.cbin</code> tiles.</p>
             </div>
           </div>
           <div class="step-item">
             <div class="step-num">3</div>
             <div>
-              <h4>Open a PR → Auto-Verify &amp; Go Live</h4>
-              <p>GitHub Actions checks exact binary layout, coordinates, and zero overwrites. Once merged, your street lights up for everyone and joins the Pioneers board.</p>
+              <h4>Open a Pull Request</h4>
+              <p>Automatic checks run first, then a maintainer reviews it. Once merged, your street lights up for everyone and you join the leaderboard.</p>
             </div>
           </div>
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:4px;">
@@ -463,47 +473,39 @@
 
 <footer>
   <div>Cornerstone · Core &amp; Web Explorer: Apache-2.0 · iOS App: GNU GPLv3 · Map data © OpenStreetMap contributors</div>
-  <div>Street proof photos: Mapillary (CC BY-SA 4.0) &amp; Boreas Dataset (University of Toronto)</div>
+  <div>Street photos: Mapillary (CC BY-SA 4.0) &amp; Boreas Dataset (University of Toronto)</div>
 </footer>
 
+<script src="./live-map.js"></script>
 <script>
-// Inline bootstrap hook (populated in standalone preview artifact; fetched from ./data/explorer_data.json when hosted)
-window.__INLINE_EXPLORER_DATA__ = window.__INLINE_EXPLORER_DATA__ || null;
+const el = id => document.getElementById(id);
+const show = (v, unit = "", digits = 0) => v === null || v === undefined ? "—" : v.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }) + unit;
+const failedIn = (id, text) => () => { const d = document.createElement("p"); d.style.cssText = "padding:18px; color:var(--muted); font-size:13.5px;"; d.textContent = text; el(id).replaceChildren(d); };
 
-async function loadExplorerData() {
-  if (window.__INLINE_EXPLORER_DATA__) return window.__INLINE_EXPLORER_DATA__;
-  const resp = await fetch("./data/explorer_data.json");
-  if (!resp.ok) throw new Error("Could not load explorer_data.json");
-  return await resp.json();
-}
-
-function initStats(data) {
-  document.getElementById("stat-cells").textContent = data.summary.cells.toLocaleString();
-  document.getElementById("stat-km").textContent = data.summary.est_km.toFixed(1) + " km";
-  document.getElementById("stat-mb").textContent = data.summary.mb.toFixed(1) + " MB";
-  document.getElementById("colab-link").href = data.colab_url;
-  document.getElementById("colab-link-2").href = data.colab_url;
-  document.getElementById("repo-link").href = data.repo_url;
+function initStats(map) {
+  el("stat-cells").textContent = show(map.cells.length);
+  el("stat-km").textContent = show(map.cells.length * KM_PER_CELL, " km", 1);
+  el("stat-mb").textContent = show(map.mb, " MB", 1);
 }
 
 function renderPioneers(pioneers) {
-  const tbody = document.getElementById("pioneer-rows");
-  tbody.innerHTML = pioneers.map((p, i) => `
+  if (!pioneers) throw new Error("no leaderboard");
+  el("pioneer-rows").innerHTML = pioneers.map((p, i) => `
     <tr>
       <td><span class="rank-pill">${i + 1}</span></td>
-      <td style="font-weight:700;">${p.handle}</td>
-      <td style="font-family:var(--mono); font-weight:700;">${p.cells}</td>
-      <td style="font-family:var(--mono); color:var(--muted);">${p.km.toFixed(1)} km</td>
-      <td style="font-family:var(--mono); color:var(--muted);">${(p.points || 0).toLocaleString()}</td>
+      <td style="font-weight:700; overflow-wrap:anywhere;">${esc(p.handle)}</td>
+      <td style="font-family:var(--mono); font-weight:700;">${show(p.cells)}</td>
+      <td style="font-family:var(--mono); color:var(--muted);">${show(p.km, " km", 1)}</td>
+      <td style="font-family:var(--mono); color:var(--muted);">${show(p.points)}</td>
     </tr>
   `).join("");
 }
 
-function initMap(data) {
-  const map = L.map("coverage-map", { zoomControl: true, scrollWheelZoom: true });
+function initMap(L, cells, cloudTile) {
+  const map = L.map("coverage-map", { zoomControl: true, scrollWheelZoom: true, preferCanvas: true });
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
-    attribution: "© OpenStreetMap contributors"
+    attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'
   }).addTo(map);
 
   const layerGroup = L.featureGroup().addTo(map);
@@ -516,27 +518,30 @@ function initMap(data) {
     selectedPoly = poly;
     poly.setStyle({ weight: 3.5, fillOpacity: 0.65 });
 
-    document.getElementById("insp-token").textContent = cell.token;
-    document.getElementById("insp-views").textContent = cell.views.toLocaleString();
-    document.getElementById("insp-pts").textContent = cell.points.toLocaleString();
-    document.getElementById("insp-kb").textContent = cell.kb.toFixed(1) + " KB";
-    document.getElementById("insp-pioneer").textContent = cell.pioneers.join(", ");
-    document.getElementById("insp-files").textContent = cell.files.join(" · ");
-    document.getElementById("insp-cloud-btn").style.display = cell.has_cloud ? "inline-flex" : "none";
+    el("insp-token").textContent = cell.token;
+    el("insp-views").textContent = show(cell.views);
+    el("insp-pts").textContent = show(cell.points);
+    el("insp-kb").textContent = show(cell.kb, " KB", 1);
+    el("insp-pioneer").textContent = cell.pioneers.join(", ") || "—";
+    el("insp-source").textContent = "Made from: " + ([...new Set(cell.files.map(tileSource))].join(", ") || "—") + (cell.views === null ? ". Counts for this square are not published yet." : "");
+    el("insp-files").textContent = cell.files.join(" · ");
+    el("insp-cloud-btn").style.display = cell.files.includes(cloudTile) ? "inline-flex" : "none";
   }
 
   let defaultTarget = null;
-  data.cells.forEach(cell => {
-    const isCommunity = !!cell.is_mapillary || cell.files.some(f => f.includes(".mly_"));
-    const color = isCommunity ? "#f4c35a" : "#e06236";
-    const poly = L.polygon(cell.poly, {
+  cells.forEach(cell => {
+    const corners = s2Corners(cell.token);
+    if (!corners) return;
+    const filmed = cell.files.some(f => tileSource(f) === "Own recording");
+    const color = filmed ? "#e06236" : "#f4c35a";
+    const poly = L.polygon(corners, {
       color: color,
       weight: 1.8,
       fillColor: color,
       fillOpacity: 0.38
     }).addTo(layerGroup);
     poly.on("click", () => showCell(cell, poly));
-    if (cell.token === "4870a4abd" || !defaultTarget) {
+    if (!defaultTarget || cell.files.includes(cloudTile)) {
       defaultTarget = { cell, poly };
     }
   });
@@ -548,40 +553,21 @@ function initMap(data) {
   setTimeout(() => { map.invalidateSize(); map.fitBounds(bhamBounds); }, 200);
   if (defaultTarget) showCell(defaultTarget.cell, defaultTarget.poly);
 
-  document.getElementById("btn-grey").onclick = () => {
-    document.getElementById("map-wrap").classList.add("map-grey");
-    document.getElementById("btn-grey").classList.add("active");
-    document.getElementById("btn-color").classList.remove("active");
+  el("btn-grey").onclick = () => {
+    el("map-wrap").classList.add("map-grey");
+    el("btn-grey").classList.add("active");
+    el("btn-color").classList.remove("active");
   };
-  document.getElementById("btn-color").onclick = () => {
-    document.getElementById("map-wrap").classList.remove("map-grey");
-    document.getElementById("btn-color").classList.add("active");
-    document.getElementById("btn-grey").classList.remove("active");
+  el("btn-color").onclick = () => {
+    el("map-wrap").classList.remove("map-grey");
+    el("btn-color").classList.add("active");
+    el("btn-grey").classList.remove("active");
   };
-  document.getElementById("btn-bham").onclick = () => map.fitBounds(bhamBounds);
-  document.getElementById("btn-london").onclick = () => map.fitBounds(londonBounds);
-  document.getElementById("btn-fit").onclick = () => {
+  el("btn-bham").onclick = () => map.fitBounds(bhamBounds);
+  el("btn-london").onclick = () => map.fitBounds(londonBounds);
+  el("btn-fit").onclick = () => {
     if (bounds.isValid()) map.fitBounds(bounds.pad(0.18));
   };
-
-  // Live CDN sync (updates hero KPIs + leaderboard automatically on every visit)
-  fetch(data.cdn_url + "/index.json").then(r => r.ok ? r.json() : null).then(live => {
-    if (live && Array.isArray(live.cells)) {
-      const n = live.cells.length;
-      document.getElementById("stat-cells").textContent = n.toLocaleString();
-      document.getElementById("stat-km").textContent = (n * 0.16).toFixed(1) + " km";
-      if (typeof live.total_mb === "number") {
-        document.getElementById("stat-mb").textContent = live.total_mb.toFixed(1) + " MB";
-      }
-      document.getElementById("cdn-sync-status").textContent =
-        `Live CDN verified: ${n} cells on tiles.kieransaunders.com`;
-    }
-  }).catch(() => {});
-  fetch(data.cdn_url + "/contributors.json").then(r => r.ok ? r.json() : null).then(c => {
-    if (c && Array.isArray(c.pioneers) && c.pioneers.length) {
-      renderPioneers(c.pioneers);
-    }
-  }).catch(() => {});
 }
 
 function initCloud(cloud) {
@@ -776,7 +762,7 @@ function initProofs(proofs) {
         svg.appendChild(dot);
       }
     });
-    document.getElementById("m-inliers").textContent = `${active.inliers} / ${active.raw_matches} inliers (showing ${drawn})`;
+    document.getElementById("m-inliers").textContent = `${active.inliers} of ${active.raw_matches} (${drawn} drawn)`;
   }
 
   function select(p) {
@@ -810,16 +796,29 @@ function initProofs(proofs) {
   select(proofs[0]);
 }
 
-loadExplorerData().then(data => {
-  initStats(data);
-  renderPioneers(data.pioneers);
-  initMap(data);
-  initCloud(data.cloud);
-  initProofs(data.proofs);
-}).catch(err => {
-  console.error(err);
-  document.getElementById("cdn-sync-status").textContent = "Error loading explorer_data.json: " + err.message;
+const saved = getJson("./data/explorer_data.json", 30), live = loadLive();
+saved.catch(() => {}); live.catch(() => {});  // each section below says what it could not show
+
+section(async () => {
+  const map = await live.catch(e => { console.error(e); return saved.then(readSaved); });
+  const isLive = !!(await live.catch(() => null));
+  el("cdn-sync-status").textContent = isLive ? `Live now: ${show(map.cells.length)} squares` : `The live map did not load. This is an older saved copy with ${show(map.cells.length)} squares.`;
+  section(() => initStats(map));
+  section(() => renderPioneers(map.pioneers), () => { el("pioneer-rows").innerHTML = '<tr><td colspan="5" style="color:var(--muted);">The leaderboard did not load. Please try again later.</td></tr>'; });
+  section(async () => {
+    const cloudTile = await saved.then(d => d.cloud.tile, () => null);
+    // Where the live list has no counts yet, the saved copy's still hold if the square has the same tiles
+    const old = new Map(await saved.then(d => d.cells.map(c => [c.files.join(), c]), () => []));
+    map.cells.forEach(c => { const o = c.views === null && old.get(c.files.join()); if (o) Object.assign(c, { views: o.views, points: o.points, kb: o.kb }); });
+    initMap(await loadLeaflet(), map.cells, cloudTile);
+  }, failedIn("coverage-map", "The map did not load. The rest of this page still works."));
+}, () => {
+  el("cdn-sync-status").textContent = "The list of squares did not load. Please try again later.";
+  failedIn("coverage-map", "The map did not load. Please try again later.")();
+  el("pioneer-rows").innerHTML = '<tr><td colspan="5" style="color:var(--muted);">The leaderboard did not load. Please try again later.</td></tr>';
 });
+section(async () => initCloud((await saved).cloud), failedIn("cloud-stage", "The 3D corners did not load. Please try again later."));
+section(async () => initProofs((await saved).proofs), failedIn("proof-body", "The photo pairs did not load. Please try again later."));
 </script>
 </body>
 </html>

@@ -39,6 +39,7 @@ def arguments():
     p.add_argument("--gpx", type=Path, help="a GPS trace to draw on the 2D map for comparison; never used to find the position. Also works with --view")
     p.add_argument("--gps", type=Path, help="a GPX track recorded during the video, with times: fused with the camera's movement and the street map (tools/fuse_gps.py)")
     p.add_argument("--gps-late", type=float, default=0, help="seconds to add to the GPS clock if it is far from the video's; up to 30 s is found automatically")
+    p.add_argument("--gps-same-clock", action="store_true", help="the GPS times are the photos' own times (as with Mapillary, Panoramax or KartaView): do not look for a shift")
     p.add_argument("--radius", type=float, default=10, help="error of the start position in meters")
     p.add_argument("--fov", type=float, help="horizontal field of view in degrees (default: estimated by LoopMap)")
     p.add_argument("--height", type=float, default=1.6, help="camera height above the ground in meters, for the 3D view")
@@ -405,7 +406,10 @@ def main():
         "orienternet": "OrienterNet BEV",
     }[a.ground]
     print(f"3/5 Finding the position on OpenStreetMap ({ground_label})", flush=True)
-    import navpf3 as nf
+    if a.ground == "autocompass":
+        import pf_core as nf
+    else:
+        import navpf3 as nf
 
     nf.SPEED = SPEEDS[a.mode]
     cache = ROOT / "cache"
@@ -479,10 +483,10 @@ def main():
     z = nav.track(np.zeros(2), None, False, seed=0, **pf_kw)
     q = nav.smoothed
     if timed:
-        from fuse_gps import with_track
+        from fuse_gps import PHOTO_GPS, with_track
 
         T = np.array(timed)
-        q, said = with_track(P, nav.chunks, q, T[:, 0], projection.project(T[:, 1:]), **(dict(search=0.0) if a.rec else {}))  # a recording has one clock: a shift would only hide GPS errors
+        q, said = with_track(P, nav.chunks, q, T[:, 0], projection.project(T[:, 1:]), **(dict(search=0.0, spread=PHOTO_GPS) if a.gps_same_clock else dict(search=0.0) if a.rec else {}))  # a recording has one clock: a shift would only hide GPS errors
         print("   " + said, flush=True)
     mark("map filter")
 

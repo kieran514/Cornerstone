@@ -46,3 +46,17 @@ def test_mapanything_source_folder_goes_on_the_path(monkeypatch, tmp_path):
     monkeypatch.setenv("MAPANYTHING_REPO", str(tmp_path / "ma"))
     python, env = m.mapanything()
     assert python == sys.executable and env["PYTHONPATH"].split(":")[0] == str(tmp_path / "ma")
+
+
+def test_commercial_stack_imports_zero_maploc():
+    """--stack commercial must never import non-commercial maploc/ modules."""
+    import subprocess
+    root = Path(__file__).resolve().parent.parent
+    code = (
+        f"import sys; sys.path[:0] = [{str(root / 'tools')!r}, {str(root)!r}]; "
+        "import geo_utils, pf_core, fuse_gps, gps_track, bench_autocompass_ground; "
+        "bad = [k for k in sys.modules if k == 'maploc' or k.startswith('maploc.')]; "
+        "assert not bad, bad"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

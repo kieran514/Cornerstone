@@ -79,8 +79,8 @@ def test_pano_emits_forward_and_reversed_backward_candidates():
     cands = _emit_direction_cands(base, "pmx", "abcdef12", 0, frs, is_pano=True)
     assert len(cands) == 2
     fwd, bwd = cands
-    assert fwd["tag"].endswith("_f0") and fwd["pano_yaw"] == 0.0
-    assert bwd["tag"].endswith("_b0") and bwd["pano_yaw"] == 180.0
+    assert fwd["tag"].endswith("_gf0") and fwd["pano_yaw"] == 0.0
+    assert bwd["tag"].endswith("_gb0") and bwd["pano_yaw"] == 180.0
     assert bwd["frames"][0]["id"] == frs[-1]["id"]
     assert bwd["frames"][-1]["id"] == frs[0]["id"]
     assert abs(bwd["frames"][0]["heading"] - 195.0) < 1e-6

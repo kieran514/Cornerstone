@@ -13,6 +13,16 @@ Every Pull Request is checked by the validator on `main`:
 - no name that is already live, so use a new `TAG` for every recording
 
 A maintainer reviews it. After the merge, the tiles go live on their own.
+
+## Mapillary sources
+
+Tiles made from open street photos are named after their source: `*.mly_*.cbin` ([Mapillary](https://www.mapillary.com)), `*.pmx_*.cbin` ([Panoramax](https://panoramax.fr)) and `*.kv_*.cbin` ([KartaView](https://kartaview.org)). They are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), like the photos. They hold 3D corners, fingerprints and camera poses, not photos.
+
+If you add tiles from any of them, add a row here.
+
+| Tiles | Photos by | Taken | Source |
+|---|---|---|---|
+| `*.mly_r42.cbin` | adam2 | 16 June 2017 | [Mapillary sequence `ii7fvkju0hy4s25durag8h`](https://www.mapillary.com/app/?pKey=1805019476326157) |
 | `*.mly_brrgiutfou.cbin` | laye | 17 May 2024 | [Mapillary `bRrGiUTFou1QHg7YWNdk5M`](https://www.mapillary.com/app/?pKey=414373681501348) |
 | `*.mly_ad95rsmzaj.cbin` | southglos | 09 February 2026 | [Mapillary `Ad95rsMZaj1LhHwIW36xVY`](https://www.mapillary.com/app/?pKey=907851001780733) |
 | `*.mly_353btmyy7z.cbin` | adam2 | 08 September 2020 | [Mapillary `353btmyy7zayivpriffben`](https://www.mapillary.com/app/?pKey=1633660893511415) |

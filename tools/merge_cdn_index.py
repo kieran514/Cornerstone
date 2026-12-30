@@ -3,7 +3,10 @@ Hardened against accidental wipes:
   - Fails hard if base `index.json` is missing or invalid (never starts from empty manifest).
   - Refuses to overwrite existing live filenames with different bytes.
   - Refuses to publish fewer S2 cells than currently live (unless explicitly listed in takedowns.txt).
-  - Supports explicit revocations via `community_tiles/takedowns.txt`.
+  - Supports explicit revocations via `.github/takedowns.txt`: one tile name a line, `#` starts a comment.
+
+`tile_stats` in `index.json` holds the views, points, bytes and contributor of every tile, and the totals are added up from it
+on each run. Some live tiles are not in this repo: `--list-uncounted` names those without stats, so that they can be downloaded once.
 """
 from __future__ import annotations
 
@@ -16,10 +19,32 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
-from verify_cbin import verify_cbin
+from build_contributors import _peek_cbin_counts, _tag_to_handle, owners_by_folder
+from verify_cbin import TOKEN_RE, verify_cbin
 
 
-def merge_into_staging(community_dir: Path, base_index_path: Path, stage_dir: Path, takedown_file: Path | None = None) -> dict:
+def read_takedowns(path: Path) -> set[str]:
+    """Tile names to remove. A line that cannot be a tile stops the run: skipping it would leave the tile public without a word."""
+    names: set[str] = set()
+    for n, line in enumerate(path.read_text().splitlines() if path.exists() else [], 1):
+        name = line.split("#", 1)[0].strip().rsplit("/", 1)[-1].lower()
+        if name and not TOKEN_RE.match(name):
+            raise RuntimeError(f"{path.name} line {n}: {name!r} is not a tile name (<cell>.<tag>.cbin)")
+        if name:
+            names.add(name)
+    return names
+
+
+def uncounted(manifest: dict, community_dir: Path) -> list[str]:
+    """Live tiles whose counts are neither in the index nor in the repo."""
+    known = set(manifest.get("tile_stats", {})) | {p.name for p in community_dir.rglob("*.cbin")}
+    return sorted({f for names in manifest["files"].values() for f in names} - known)
+
+
+def merge_into_staging(
+    community_dir: Path, base_index_path: Path, stage_dir: Path, takedown_file: Path | None = None, live_dir: Path | None = None
+) -> dict:
+    """`live_dir` may hold downloaded live tiles that are not in the repo; their counts are read from there."""
     if not base_index_path.exists() or base_index_path.stat().st_size < 10:
         raise RuntimeError(f"Refusing to merge: missing or empty live base index at {base_index_path}")
     manifest = json.loads(base_index_path.read_text())
@@ -29,17 +54,15 @@ def merge_into_staging(community_dir: Path, base_index_path: Path, stage_dir: Pa
     old_cell_count = len(manifest.get("cells", list(manifest["files"].keys())))
     files_map: dict[str, list[str]] = {k: list(v) for k, v in manifest["files"].items()}
     sha_map: dict[str, str] = dict(manifest.get("sha256", {}))
+    stats: dict[str, dict] = dict(manifest.get("tile_stats", {}))
+    owners = owners_by_folder(community_dir)
 
     # 1. Process explicit maintainer-only takedowns (.github/takedowns.txt, protected by CODEOWNERS)
     td_path = takedown_file if takedown_file is not None else (ROOT / ".github/takedowns.txt")
-    takedowns: set[str] = set()
-    if td_path.exists():
-        for line in td_path.read_text().splitlines():
-            s = line.strip()
-            if s and not s.startswith("#"):
-                takedowns.add(s)
+    takedowns = read_takedowns(td_path)
 
     removed_tiles = []
+    removed_cells = 0
     if takedowns:
         for tok in list(files_map.keys()):
             kept = [f for f in files_map[tok] if f not in takedowns]
@@ -51,6 +74,7 @@ def merge_into_staging(community_dir: Path, base_index_path: Path, stage_dir: Pa
                 files_map[tok] = kept
             else:
                 del files_map[tok]
+                removed_cells += 1
 
     # 2. Add newly validated community tiles (never overwrite an existing different tile!)
     stage_dir.mkdir(parents=True, exist_ok=True)
@@ -67,24 +91,39 @@ def merge_into_staging(community_dir: Path, base_index_path: Path, stage_dir: Pa
             shutil.copy2(cbin, stage_dir / cbin.name)
             lst.append(cbin.name)
             lst.sort()
-            manifest["total_views"] = int(manifest.get("total_views", 0)) + info["views"]
-            manifest["total_points"] = int(manifest.get("total_points", 0)) + info["points"]
-            manifest["total_mb"] = round(float(manifest.get("total_mb", 0.0)) + info["bytes"] / 1e6, 2)
             added += 1
         elif cbin.name not in sha_map:
             shutil.copy2(cbin, stage_dir / cbin.name)
         sha_map[cbin.name] = info["sha256"]
+        stats[cbin.name] = {k: info[k] for k in ("views", "points", "bytes")} | {"by": _tag_to_handle(cbin.name, owners)}
+
+    # 3. Count the live tiles that are not in the repo, then add everything up again, so that a takedown lowers the totals too
+    live_names = {f for names in files_map.values() for f in names}
+    for name in sorted(live_names - set(stats)):
+        views, points, size = _peek_cbin_counts(live_dir / name) if live_dir else (0, 0, 0)
+        if views:
+            stats[name] = {"views": views, "points": points, "bytes": size, "by": _tag_to_handle(name, owners)}
+    stats = {name: stats[name] for name in sorted(live_names & set(stats))}
+    missing = sorted(live_names - set(stats))
+    if missing:
+        print(f"::warning::No counts for {len(missing)} live tiles, so the totals stay as they were: {', '.join(missing[:5])}")
+    else:
+        manifest["total_views"] = sum(s["views"] for s in stats.values())
+        manifest["total_points"] = sum(s["points"] for s in stats.values())
+        manifest["total_mb"] = round(sum(s["bytes"] for s in stats.values()) / 1e6, 2)
 
     new_cells = sorted(files_map.keys())
-    if len(new_cells) < old_cell_count and not takedowns:
+    if len(new_cells) < old_cell_count - removed_cells:
         raise RuntimeError(f"Refusing to publish: cell count dropped {old_cell_count} -> {len(new_cells)} without takedowns.txt")
 
     manifest["cells"] = new_cells
     manifest["files"] = {k: sorted(v) for k, v in sorted(files_map.items())}
     manifest["sha256"] = sha_map
-    (stage_dir / "index.json").write_text(json.dumps(manifest, indent=2))
-    if removed_tiles:
-        (stage_dir / ".takedowns_applied").write_text("\n".join(sorted(set(removed_tiles))) + "\n")
+    manifest["tile_stats"] = stats
+    (stage_dir / "index.json").write_text(json.dumps(manifest, separators=(",", ":")))  # every phone downloads this
+    # Every name, every time: a deletion that failed last time is then tried again
+    if takedowns:
+        (stage_dir / ".takedowns_applied").write_text("\n".join(sorted(takedowns)) + "\n")
     print(f"Merged +{added} new tiles (-{len(removed_tiles)} takedowns) -> {len(new_cells)} total S2 cells in {stage_dir / 'index.json'}")
     return manifest
 
@@ -93,6 +132,14 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("community_dir", type=Path)
     ap.add_argument("base_index", type=Path)
-    ap.add_argument("stage_dir", type=Path)
+    ap.add_argument("stage_dir", type=Path, nargs="?")
+    ap.add_argument("--live-dir", type=Path, help="Downloaded live tiles that are not in the repo, to count them")
+    ap.add_argument("--list-uncounted", action="store_true", help="Only print the live tiles that --live-dir should hold")
     args = ap.parse_args()
-    merge_into_staging(args.community_dir, args.base_index, args.stage_dir)
+    if args.list_uncounted:
+        for tile in uncounted(json.loads(args.base_index.read_text()), args.community_dir):
+            print(tile)
+    elif args.stage_dir is None:
+        ap.error("stage_dir is needed")
+    else:
+        merge_into_staging(args.community_dir, args.base_index, args.stage_dir, live_dir=args.live_dir)

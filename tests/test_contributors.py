@@ -55,3 +55,16 @@ def test_build_contributors_counts_merged_cells_only(tmp_path: Path):
     assert by_h["@kieran514"]["views"] == 38
     assert by_h["@alice"]["cells"] == 1
     assert by_h["@alice"]["views"] == 15
+
+
+def test_counts_come_from_the_index_when_the_tiles_are_not_here(tmp_path: Path):
+    stats = lambda v, by: {"views": v, "points": v * 100, "bytes": 1, "by": by}
+    idx = tmp_path / "index.json"
+    idx.write_text(json.dumps({
+        "cells": ["4870a1111", "4870a2222"],
+        "files": {"4870a1111": ["4870a1111.d02.cbin"], "4870a2222": ["4870a2222.alice_x.cbin", "4870a2222.d02.cbin"]},
+        "tile_stats": {"4870a1111.d02.cbin": stats(7, "@kieran514"), "4870a2222.alice_x.cbin": stats(3, "@Alice"), "4870a2222.d02.cbin": stats(5, "@kieran514")},
+    }))
+    by_h = {p["handle"]: p for p in build_contributors(idx, tiles_dir=tmp_path)["pioneers"]}
+    assert (by_h["@kieran514"]["views"], by_h["@kieran514"]["points"], by_h["@kieran514"]["cells"]) == (12, 1200, 2)
+    assert (by_h["@Alice"]["views"], by_h["@Alice"]["points"]) == (3, 300)

@@ -221,6 +221,61 @@ def point_to_plane_icp(
     }
 
 
+def coarse_submap_bev_shift(
+    src_pts: np.ndarray,
+    src_nrm: np.ndarray,
+    anc_pts: np.ndarray,
+    anc_nrm: np.ndarray,
+    search_m: float = 16.0,
+    res: float = 0.5,
+) -> tuple[np.ndarray, float]:
+    """2D BEV vertical-wall FFT cross-correlation over +-`search_m` to recover large along/cross-street drift before ICP.
+
+    Returns (shift_xy (2,) in metres to add to src_pts[:, :2], peak-to-median SNR).
+    """
+    ws = src_pts[np.abs(src_nrm[:, 2]) < 0.5, :2]
+    if len(ws) < 40:
+        return np.zeros(2, dtype=np.float64), 0.0
+    pad = search_m + 20.0
+    lo_xy, hi_xy = ws.min(0) - pad, ws.max(0) + pad
+    in_box = (
+        (np.abs(anc_nrm[:, 2]) < 0.5)
+        & (anc_pts[:, 0] >= lo_xy[0]) & (anc_pts[:, 0] <= hi_xy[0])
+        & (anc_pts[:, 1] >= lo_xy[1]) & (anc_pts[:, 1] <= hi_xy[1])
+    )
+    wa = anc_pts[in_box, :2]
+    if len(wa) < 40:
+        return np.zeros(2, dtype=np.float64), 0.0
+
+    W = 1 << max(6, int(np.ceil((hi_xy[0] - lo_xy[0]) / res)) - 1).bit_length()
+    H = 1 << max(6, int(np.ceil((hi_xy[1] - lo_xy[1]) / res)) - 1).bit_length()
+
+    def raster(xy: np.ndarray) -> np.ndarray:
+        g = np.zeros((H, W), dtype=np.float32)
+        ix = np.clip(((xy[:, 0] - lo_xy[0]) / res).astype(int), 0, W - 1)
+        iy = np.clip(((xy[:, 1] - lo_xy[1]) / res).astype(int), 0, H - 1)
+        np.add.at(g, (iy, ix), 1.0)
+        return np.minimum(g, 4.0)
+
+    ga, gb = raster(wa), raster(ws)
+    corr = np.fft.irfft2(np.fft.rfft2(ga) * np.conj(np.fft.rfft2(gb)), s=(H, W))
+    r = int(round(search_m / res))
+    ys = np.arange(-r, r + 1) % H
+    xs = np.arange(-r, r + 1) % W
+    patch = corr[np.ix_(ys, xs)]
+    # Circular mask of radius `search_m`
+    gy, gx = np.ogrid[-r : r + 1, -r : r + 1]
+    valid = (gx * gx + gy * gy) <= r * r
+    vals = np.where(valid, patch, -1.0)
+    flat_idx = int(np.argmax(vals))
+    py, px = divmod(flat_idx, vals.shape[1])
+    peak = float(vals[py, px])
+    med = float(np.median(patch[valid])) if valid.any() else 0.0
+    snr = peak / max(med, 1.0)
+    dx, dy = (px - r) * res, (py - r) * res
+    return np.array([dx, dy], dtype=np.float64), snr
+
+
 def fuse_target_to_anchor(
     anchor_scene: Path,
     anchor_whole: Path,
@@ -229,6 +284,7 @@ def fuse_target_to_anchor(
     out_whole: Path,
     submap_m: float = 40.0,
     max_corr_dist: float = 4.0,
+    coarse_search_m: float = 16.0,
 ) -> Dict:
     t0 = time.time()
     _, o_anc = load_scene_frames(anchor_scene)
@@ -269,23 +325,41 @@ def fuse_target_to_anchor(
             sub_frame_ranges.append((int(fs[0]), int(fs[-1]) + 1))
     M = len(sub_frame_ranges)
 
-    # Run Point-to-Plane ICP per submap against the anchor cloud
+    # Run Coarse BEV wall alignment (if needed) + Point-to-Plane ICP per submap against the anchor cloud
     sub_icp = []  # (m, T_icp, L_info (6x6 sqrt), center (3,), stats)
     sub_centers = []
+    max_shift_m = max(5.0, coarse_search_m + 4.0) if coarse_search_m > 0 else 5.0
     for m, (s, e) in enumerate(sub_frame_ranges):
         p_mask = (tgt_fidx >= s) & (tgt_fidx < e)
         sc = tgt_C[s:e, :3, 3].mean(axis=0)
         sub_centers.append(sc)
         if p_mask.sum() < 120:
             continue
+        sp, sn = tgt_pts[p_mask], tgt_nrm[p_mask]
         T_m, info_m, st = point_to_plane_icp(
-            tgt_pts[p_mask], tgt_nrm[p_mask], anc_pts, anc_nrm, anc_tree,
+            sp, sn, anc_pts, anc_nrm, anc_tree,
             max_corr_dist=max_corr_dist, iters=12, huber_m=0.40,
         )
-        # Reject implausible large jumps (>5 m or >12 deg) as non-overlapping/ambiguous
+        # If local ICP had weak overlap or large residual, run coarse 2D BEV wall FFT over +-coarse_search_m first!
+        if coarse_search_m > 0 and (not st.get("ok") or st["inliers"] < 400 or st.get("med_p2pl_cm", 999.0) > 25.0):
+            shift_xy, snr = coarse_submap_bev_shift(sp, sn, anc_pts, anc_nrm, search_m=coarse_search_m)
+            if snr >= 2.2 and np.linalg.norm(shift_xy) > 0.4:
+                T_c = np.eye(4, dtype=np.float64)
+                T_c[:2, 3] = shift_xy
+                sp_shifted = sp + np.array([shift_xy[0], shift_xy[1], 0.0])
+                T_r, info_r, st_r = point_to_plane_icp(
+                    sp_shifted, sn, anc_pts, anc_nrm, anc_tree,
+                    max_corr_dist=max_corr_dist, iters=12, huber_m=0.40,
+                )
+                # A far shift must fit more of the walls, not only fit fewer of them more closely: similar house fronts repeat
+                if st_r.get("ok") and (not st.get("ok") or (st_r["inliers"] > st["inliers"] * 1.15 and st_r["med_p2pl_cm"] <= st.get("med_p2pl_cm", 999.0) * 1.1)):
+                    T_m = T_r @ T_c
+                    info_m = info_r
+                    st = {**st_r, "center": st_r["center"] - np.array([shift_xy[0], shift_xy[1], 0.0])}
+        # Reject implausible large jumps or rotations as non-overlapping/ambiguous
         dt_norm = float(np.linalg.norm(T_m[:3, 3] + T_m[:3, :3] @ st.get("center", sc) - st.get("center", sc))) if st.get("ok") else 999.0
         ang_deg = float(np.degrees(np.linalg.norm(Rotation.from_matrix(T_m[:3, :3]).as_rotvec()))) if st.get("ok") else 999.0
-        if st.get("ok") and dt_norm < 5.0 and ang_deg < 12.0 and st["inliers"] >= 150:
+        if st.get("ok") and dt_norm < max_shift_m and ang_deg < 12.0 and st["inliers"] >= 150:
             # Square-root information factor L via eigendecomposition (handles anisotropic corridor directions!)
             ev, V = np.linalg.eigh(0.5 * (info_m + info_m.T))
             L_info = V @ np.diag(np.sqrt(np.maximum(ev, 0.0))) @ V.T
@@ -343,7 +417,22 @@ def fuse_target_to_anchor(
         res.append(x * 0.25)
         return np.concatenate(res)
 
-    sol = least_squares(residuals, x0, method="trf", loss="soft_l1", f_scale=0.5, max_nfev=250)
+    # Build exact Jacobian sparsity mask (each factor only depends on 1 or 2 submaps -> ~20x faster TRF solve)
+    n_res = 6 * len(sub_icp) + 6 * len(boundaries) + 6 * M
+    from scipy.sparse import lil_matrix
+    sparsity = lil_matrix((n_res, 6 * M), dtype=int)
+    row = 0
+    for m, _, _, _, _ in sub_icp:
+        sparsity[row : row + 6, 6 * m : 6 * m + 6] = 1
+        row += 6
+    for m, mp, _ in boundaries:
+        sparsity[row : row + 6, 6 * m : 6 * m + 6] = 1
+        sparsity[row : row + 6, 6 * mp : 6 * mp + 6] = 1
+        row += 6
+    for i in range(6 * M):
+        sparsity[row + i, i] = 1
+
+    sol = least_squares(residuals, x0, method="trf", jac_sparsity=sparsity, loss="soft_l1", f_scale=0.5, max_nfev=250)
 
     # Convert each submap's solved correction into a world-frame SE(3) matrix T_corr[m]
     sub_T = []
@@ -445,10 +534,11 @@ def main():
     ap.add_argument("out_whole", type=Path)
     ap.add_argument("--submap-m", type=float, default=40.0)
     ap.add_argument("--max-dist", type=float, default=4.0)
+    ap.add_argument("--coarse-search-m", type=float, default=16.0)
     args = ap.parse_args()
     res = fuse_target_to_anchor(
         args.anchor_scene, args.anchor_whole, args.target_scene, args.target_whole, args.out_whole,
-        submap_m=args.submap_m, max_corr_dist=args.max_dist,
+        submap_m=args.submap_m, max_corr_dist=args.max_dist, coarse_search_m=args.coarse_search_m,
     )
     print(json.dumps(res, indent=2), flush=True)
 

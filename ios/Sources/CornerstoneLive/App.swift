@@ -184,7 +184,7 @@ struct Main: View {
     private var line: String {
         if !t.smooth { return "Hard to track here. Move slowly, or find more light." }
         if wide, t.gpsOff != nil { return "GPS is off by about this much here" }
-        if t.note.hasPrefix("Server") || t.note.hasPrefix("GPS") || t.note.hasPrefix("Camera") || t.note.hasPrefix("Add CoreML") || t.note.hasPrefix("No S2") || t.note.hasPrefix("No map") || t.note.hasPrefix("This area") || t.note.hasPrefix("Unmapped street") || t.note.hasPrefix("OSM Compass") { return t.note }
+        if t.note.hasPrefix("Server") || t.note.hasPrefix("GPS") || t.note.hasPrefix("Camera") || t.note.hasPrefix("Add CoreML") || t.note.hasPrefix("No S2") || t.note.hasPrefix("No map") || t.note.hasPrefix("Map download") || t.note.hasPrefix("This area") || t.note.hasPrefix("Unmapped street") || t.note.hasPrefix("OSM Compass") { return t.note }
         return locked ? "\(t.corners) corners match · map-relative precision (~20–50 cm OSM offset)." : "Point the camera along the road and keep walking."
     }
 

@@ -170,6 +170,17 @@ def test_rejects_filename_overwrite_and_requires_prefix(tmp_path):
         verify_directory(contrib_dir, only_files=[contrib_p], existing_index=live_dir / "index.json", require_prefix=True)
 
 
+@pytest.mark.parametrize("folder,ok", [("contributor1", True), ("Some-One", True), ("<img src=x onerror=alert(1)>", False), ("your_github_handle", False), ("-a", False), ("a--b", False), ("a" * 40, False), ("a\n", False)])
+def test_contributor_folder_must_be_a_github_name(tmp_path, folder, ok):
+    """The folder is shown as the contributor's name on the website and in the app."""
+    d, p = _make_valid_bundle(tmp_path, subdir=folder)
+    if ok:
+        assert verify_directory(d, only_files=[p], require_prefix=True) == 0
+    else:
+        with pytest.raises(ValueError, match="GitHub username"):
+            verify_directory(d, only_files=[p], require_prefix=True)
+
+
 def test_merge_refuses_missing_base_index_and_supports_takedown(tmp_path):
     live_dir, live_p = _make_valid_bundle(tmp_path / "live")
     contrib_dir, _ = _make_valid_bundle(tmp_path / "pr", lat=52.49, lon=-1.88, subdir="alice")
@@ -190,6 +201,57 @@ def test_merge_refuses_missing_base_index_and_supports_takedown(tmp_path):
     m2 = merge_into_staging(contrib_dir, stage1 / "index.json", stage2, takedown_file=td)
     assert len(m2["cells"]) == 1
     assert live_p.name not in m2["sha256"]
+
+    # Unexpected cell count drop without a matching takedown must be refused
+    bad_idx = tmp_path / "bad_index.json"
+    bad_manifest = json.loads((stage1 / "index.json").read_text())
+    bad_manifest["cells"].append("4870a9999")  # claims 3 cells live, but files only has 2
+    bad_idx.write_text(json.dumps(bad_manifest))
+    empty_dir = tmp_path / "empty"; empty_dir.mkdir()
+    with pytest.raises(RuntimeError, match="cell count dropped"):
+        merge_into_staging(empty_dir, bad_idx, tmp_path / "stage3", takedown_file=tmp_path / "none.txt")
+
+
+def test_totals_count_live_tiles_that_are_not_in_the_repo(tmp_path):
+    """The leaderboard showed 612 views of 7,285: only the tiles added by that run were counted, and old totals were never put right."""
+    from tools.build_contributors import build_contributors
+    from tools.merge_cdn_index import uncounted
+    live, old = _make_valid_bundle(tmp_path / "live", n_views=4, pts_per_view=100, filename=None)  # live, not in the repo
+    community, new = _make_valid_bundle(tmp_path / "pr", n_views=2, pts_per_view=50, lat=52.49, lon=-1.88, subdir="alice")
+    base = json.loads((live / "index.json").read_text()) | {"total_views": 999, "total_points": 999, "total_mb": 9.9}
+    (live / "index.json").write_text(json.dumps(base))
+    assert uncounted(base, community) == [old.name]
+
+    stage = tmp_path / "stage"
+    m = merge_into_staging(community, live / "index.json", stage, live_dir=live)
+    assert (m["total_views"], m["total_points"]) == (6, 500)
+    assert m["total_mb"] == round((old.stat().st_size + new.stat().st_size) / 1e6, 2)
+    assert m["tile_stats"][new.name] == {"views": 2, "points": 100, "bytes": new.stat().st_size, "by": "@alice"}
+    assert uncounted(m, community) == []
+    for key in ("level", "codebook", "cells", "files", "sha256"):  # what the iPhone app reads
+        assert type(m[key]) is type(base[key])
+
+    board = build_contributors(stage / "index.json", tiles_dir=stage, community_dir=community)["pioneers"]
+    assert sum(p["views"] for p in board) == 6 and sum(p["points"] for p in board) == 500
+    assert next(p for p in board if p["handle"] == "@alice")["points"] == 100
+
+    # The next run needs no download, and a takedown lowers the totals
+    td = tmp_path / "takedowns.txt"
+    td.write_text(f"{old.name}\n")
+    m = merge_into_staging(community, stage / "index.json", tmp_path / "stage2", takedown_file=td)
+    assert (m["total_views"], m["total_points"]) == (2, 100) and list(m["tile_stats"]) == [new.name]
+
+
+def test_totals_are_left_alone_when_a_tile_cannot_be_counted(tmp_path, capsys):
+    from tools.build_contributors import build_contributors
+    live, old = _make_valid_bundle(tmp_path / "live")
+    (live / "index.json").write_text(json.dumps(json.loads((live / "index.json").read_text()) | {"total_views": 3, "total_points": 30, "total_mb": 0.01}))
+    community, new = _make_valid_bundle(tmp_path / "pr", lat=52.49, lon=-1.88, subdir="alice")
+    m = merge_into_staging(community, live / "index.json", tmp_path / "stage", live_dir=tmp_path / "nothing")
+    assert m["total_views"] == 3 and old.name in capsys.readouterr().out
+    board = {p["handle"]: p for p in build_contributors(tmp_path / "stage/index.json", tiles_dir=tmp_path / "stage", community_dir=community)["pioneers"]}
+    assert board["@alice"]["points"] == 30
+    assert sum("points" not in p for p in board.values()) == 1  # no number, rather than one that is too low
 
 
 def test_rejects_takedowns_inside_community_tiles_and_far_camera_and_flag_injection(tmp_path):
