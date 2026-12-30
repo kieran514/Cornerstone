@@ -83,9 +83,41 @@ def test_gpx_and_video_share_one_clock(tmp_path, monkeypatch):
     assert [round(t, 3) for t, _, _ in got] == [i / 2 for i in range(60)] and got[7][1:] == pytest.approx(LINE[7], abs=1e-7)
 
 
+def test_can_salvage_accepts_partial_drift_only(tmp_path):
+    # 55 clean frames + 5 drifted frames (35 m east): check() refuses, can_salvage() allows per-tile salvage
+    partial = LINE[:55] + [(la, lo + 35 / 67700) for la, lo in LINE[55:]]
+    t = track(tmp_path / "partial.csv", partial, 1)
+    with pytest.raises(ValueError, match="refused"):
+        gps_track.check(t, LINE, 1)
+    assert gps_track.can_salvage(t, LINE, 1) is True
+
+    # Bad scale or globally offset must NOT be salvaged
+    bad_scale = [(52.5 + i * 2.3 / 111195, -1.9) for i in range(60)]
+    assert gps_track.can_salvage(track(tmp_path / "scale.csv", bad_scale, 1), LINE, 1) is False
+    bad_offset = [(la, lo + 20 / 67700) for la, lo in LINE]
+    assert gps_track.can_salvage(track(tmp_path / "off.csv", bad_offset, 1), LINE, 1) is False
+
+
+def test_salvage_tiles_keeps_clean_and_drops_bad(tmp_path):
+    mix = tmp_path / "mix"; mix.mkdir()
+    _make_tile(mix / "4870a4abd.mly_a_g0.cbin", east_m=1.0, zs=(0.0, 0.3, 0.6))
+    _make_tile(mix / "4870a4abf.mly_a_g0.cbin", east_m=25.0, zs=(0.0, 0.3, 0.6))
+    _make_tile(mix / "4870a4ac1.mly_a_g0.cbin", east_m=1.0, zs=(0.0, 22.0, 0.5))
+    msg = gps_track.salvage_tiles(mix, LINE)
+    assert "salvaged 1/3 clean tiles" in msg
+    assert [p.name for p in sorted(mix.glob("*.cbin"))] == ["4870a4abd.mly_a_g0.cbin"]
+    assert "1 tiles" in gps_track.check_tiles(mix, LINE)
+
+    # All-bad folder must still raise
+    all_bad = tmp_path / "bad"; all_bad.mkdir()
+    _make_tile(all_bad / "4870a4abf.mly_a_g0.cbin", east_m=25.0, zs=(0.0, 0.3, 0.6))
+    with pytest.raises(ValueError, match="tiles refused after salvage"):
+        gps_track.salvage_tiles(all_bad, LINE)
+
+
 def test_batch_notebook_uses_it():
     cells = json.loads((ROOT / "notebooks/Cornerstone_Mapillary_Batch_Colab.ipynb").read_text())["cells"]
     code = "".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
     assert '"--gps"' in code and '"--gps-same-clock"' in code and "*gps_track.FFMPEG" in code
     assert code.index("gps_track.check(") < code.index("vps/whole_walk.py")  # refused before anything is packed or pushed
-    assert code.index("tools/export_mobile_tiles.py") < code.index("gps_track.check_tiles(") < code.index('"add", "community_tiles/"')  # final .cbin gate before commit/push
+    assert code.index("tools/export_mobile_tiles.py") < code.index("gps_track.salvage_tiles(") < code.index("gps_track.check_tiles(") < code.index('"add", "community_tiles/"')  # salvage + final .cbin gate before commit/push

@@ -57,11 +57,17 @@ def check(track, points, fps, typical=6.0, worst=15.0):
     return said
 
 
-def check_tiles(tile_dir, points, typical=8.0, worst=20.0, max_z_jump=10.0, gap=60.0):
-    """Final gate on the exported .cbin tiles (after BA & packing): refuse if cameras drifted off the GPS track or jumped vertically."""
-    tiles = sorted(Path(tile_dir).glob("*.cbin"))
-    if not tiles:
-        raise ValueError("map refused, no .cbin tiles were exported")
+def can_salvage(track, points, fps, typical=8.0):
+    """True when the overall scale & median are sound even if a broken stretch failed check(); safe to salvage clean tiles."""
+    try:
+        d, ratio = errors(track, points, fps)
+    except ValueError:
+        return False
+    mid = d[len(d) // 2]
+    return mid <= typical and 0.85 < ratio < 1.15
+
+
+def _gps_line_fn(points, gap=60.0):
     kx = 111320 * math.cos(math.radians(points[0][0]))
     flat = [(lo * kx, la * 110574) for la, lo in points]
     segs = [(a, b) for a, b in zip(flat, flat[1:]) if math.dist(a, b) < gap]
@@ -76,21 +82,61 @@ def check_tiles(tile_dir, points, typical=8.0, worst=20.0, max_z_jump=10.0, gap=
             best = min(best, math.hypot(ax + t * dx - x, ay + t * dy - y))
         return best
 
+    return kx, off_line
+
+
+def _tile_metrics(path, kx, off_line):
+    raw = path.read_bytes()
+    n = struct.unpack_from("<I", raw, 8)[0]
+    lat, lon, _, mx, my, _ = struct.unpack_from("<6d", raw, 24)
+    ckx = 111320 * math.cos(math.radians(lat))
+    dists, zs = [], []
+    for i in range(n):
+        tx, ty, tz = struct.unpack_from("<f12xf12xf", raw, 96 + i * 64 + 12)
+        cla = lat + (ty + my) / 110574
+        clo = lon + (tx + mx) / ckx
+        dists.append(off_line(clo * kx, cla * 110574))
+        zs.append(tz)
+    worst_dz = max((abs(b - a) for a, b in zip(zs, zs[1:])), default=0.0)
+    return dists, worst_dz
+
+
+def salvage_tiles(tile_dir, points, typical=6.0, max_err=15.0, max_z_jump=10.0, gap=60.0):
+    """Per-tile strict filter for partially drifted drives: drop any .cbin tile whose median > typical, max view > max_err, or Z jump > max_z_jump."""
+    tiles = sorted(Path(tile_dir).glob("*.cbin"))
+    if not tiles:
+        raise ValueError("map refused, no .cbin tiles were exported")
+    kx, off_line = _gps_line_fn(points, gap=gap)
+    kept, dropped = 0, 0
+    for path in tiles:
+        dists, worst_dz = _tile_metrics(path, kx, off_line)
+        if not dists:
+            path.unlink()
+            dropped += 1
+            continue
+        sd = sorted(dists)
+        if sd[len(sd) // 2] <= typical and sd[-1] <= max_err and worst_dz <= max_z_jump:
+            kept += 1
+        else:
+            path.unlink()
+            dropped += 1
+    if kept == 0:
+        raise ValueError(f"tiles refused after salvage: all {dropped} tiles drifted or jumped")
+    return f"salvaged {kept}/{kept + dropped} clean tiles (dropped {dropped} drifted/jumpy)"
+
+
+def check_tiles(tile_dir, points, typical=8.0, worst=20.0, max_z_jump=10.0, gap=60.0):
+    """Final gate on the exported .cbin tiles (after BA & packing): refuse if cameras drifted off the GPS track or jumped vertically."""
+    tiles = sorted(Path(tile_dir).glob("*.cbin"))
+    if not tiles:
+        raise ValueError("map refused, no .cbin tiles were exported")
+    kx, off_line = _gps_line_fn(points, gap=gap)
+
     dists, worst_dz = [], 0.0
     for path in tiles:
-        raw = path.read_bytes()
-        n = struct.unpack_from("<I", raw, 8)[0]
-        lat, lon, _, mx, my, _ = struct.unpack_from("<6d", raw, 24)
-        ckx = 111320 * math.cos(math.radians(lat))
-        zs = []
-        for i in range(n):
-            tx, ty, tz = struct.unpack_from("<f12xf12xf", raw, 96 + i * 64 + 12)
-            cla = lat + (ty + my) / 110574
-            clo = lon + (tx + mx) / ckx
-            dists.append(off_line(clo * kx, cla * 110574))
-            zs.append(tz)
-        for a, b in zip(zs, zs[1:]):
-            worst_dz = max(worst_dz, abs(b - a))
+        td, dz = _tile_metrics(path, kx, off_line)
+        dists.extend(td)
+        worst_dz = max(worst_dz, dz)
 
     if not dists:
         raise ValueError("tiles refused after packing: tiles hold no views")
