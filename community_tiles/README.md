@@ -293,3 +293,4 @@ If you add tiles from any of them, add a row here.
 | `*.pmx_553597f524_p.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `553597f5-2458-`](https://api.panoramax.xyz/#focus=pic&pic=85f973f3-97f4-4e92-932b-455c083f5bd3) |
 | `*.pmx_9ab51072c0_p.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `9ab51072-c018-`](https://api.panoramax.xyz/#focus=pic&pic=c988052d-007d-4922-b909-03e35cd117de) |
 | `*.pmx_bc07121df1_p.cbin` | Peter Bremer (Panoramax) | 05 July 2024 | [Panoramax `bc07121d-f15c-`](https://api.panoramax.xyz/#focus=pic&pic=b3df91da-5ac5-4728-b856-ffe13c1efcad) |
+| `*.kv_1338255_g8.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
