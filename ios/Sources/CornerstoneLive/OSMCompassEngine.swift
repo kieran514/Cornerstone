@@ -315,11 +315,14 @@ struct CompassFix {
     let lat: Double
     let lon: Double
     let yawDeg: Double       // clockwise from North, [0, 360)
-    let sdPosM: Double       // honest 1-sigma position uncertainty in metres
+    let sdPosM: Double       // honest 1-sigma position uncertainty in metres (sharp / minor axis)
     let sdYawDeg: Double     // honest 1-sigma heading uncertainty in degrees
     let confidence: Double   // posterior mass within +-5 m of peak in [0, 1]
-    let framesFused: Int     // 1..5 ARKit VIO frames fused
+    let framesFused: Int     // 1..8 ARKit VIO frames fused
     let shiftFromGPSM: Double
+    let varE: Double         // calibrated East variance (m^2), >= sdPosM^2
+    let covEN: Double        // calibrated East-North covariance (m^2)
+    let varN: Double         // calibrated North variance (m^2), >= sdPosM^2
 }
 
 struct CompassVolume {
@@ -344,22 +347,25 @@ final class CompassMatcher {
         let vioB: Double
         let vioYawRad: Double
         let timestamp: Double
+        let sharpness: Float
     }
 
     private var history: [CachedFrame] = []
     private let maxFrames: Int
     private let maxAgeSec: Double
     private let minStepM: Double
+    private let maxEvictDistM: Double
 
     /// Cached pre-FFT'd map embedding (`24 x 128 x 128` complex) so rotating across yaws & walking frames never re-FFTs the map!
     private var cachedMapKey: (lat: Double, lon: Double)?
     private var cachedMapRe: [[Float]] = []
     private var cachedMapIm: [[Float]] = []
 
-    init(maxFrames: Int = 5, maxAgeSec: Double = 30.0, minStepM: Double = 2.5) {
+    init(maxFrames: Int = 8, maxAgeSec: Double = 50.0, minStepM: Double = 3.5, maxEvictDistM: Double = 32.0) {
         self.maxFrames = maxFrames
         self.maxAgeSec = maxAgeSec
         self.minStepM = minStepM
+        self.maxEvictDistM = maxEvictDistM
     }
 
     func reset() {
@@ -480,8 +486,38 @@ final class CompassMatcher {
         return CompassVolume(scores: scores, activeBins: bins, centerLat: mk.lat, centerLon: mk.lon, temp: temp)
     }
 
-    /// Add the latest correlated volume + ARKit VIO pose, fuse up to 5 recent VIO-separated volumes,
-    /// apply calibrated Bayesian GPS + magnetometer priors, and decode a confidence-gated pose fix.
+    /// Fast single-pass peak-contrast sharpness weight in [0.55, 2.0]: crisp junction/turn frames get up to 2x weight
+    /// while flat repetitive straight-road frames get down-weighted instead of diluting informative keyframes.
+    private static func volumeSharpness(_ volume: CompassVolume) -> Float {
+        let H = CompassVolume.gridSize
+        var count = 0
+        var sum: Double = 0
+        var sumSq: Double = 0
+        var maxV: Float = -Float.greatestFiniteMagnitude
+        for r in volume.activeBins {
+            let base = r * H * H
+            for i in 0..<(H * H) {
+                let v = volume.scores[base + i]
+                if v.isFinite && v > -1e8 {
+                    let dv = Double(v)
+                    sum += dv
+                    sumSq += dv * dv
+                    if v > maxV { maxV = v }
+                    count += 1
+                }
+            }
+        }
+        guard count >= 64, maxV.isFinite else { return 1.0 }
+        let mean = sum / Double(count)
+        let variance = max(0.0, sumSq / Double(count) - mean * mean)
+        let std = max(1e-3, variance.squareRoot())
+        let z = (Double(maxV) - mean) / std
+        return Float(max(0.55, min(2.0, (z - 2.0) / 2.5)))
+    }
+
+    /// Add the latest correlated volume + ARKit VIO pose, fuse up to `maxFrames` recent VIO-separated volumes
+    /// with peak-sharpness weighting, apply calibrated Bayesian GPS + magnetometer priors, and decode an
+    /// anisotropic confidence-gated pose fix.
     func updateAndDecode(
         volume: CompassVolume,
         vioA: Double,
@@ -493,42 +529,43 @@ final class CompassMatcher {
         gpsAccuracyM: Double,
         compassYawDeg: Double?
     ) -> CompassFix? {
-        // Evict stale or distant (> 18 m from current map center) cached volumes
+        // Evict stale or distant (> maxEvictDistM from current map center) cached volumes
         let f0 = Frame0(lat: volume.centerLat, lon: volume.centerLon)
         history.removeAll { item in
             let dt = timestamp > 0 ? abs(timestamp - item.timestamp) : 0
             let loc = f0.local(item.volume.centerLat, item.volume.centerLon, 0)
-            return dt > maxAgeSec || hypot(loc.e, loc.n) > 18.0
+            return dt > maxAgeSec || hypot(loc.e, loc.n) > maxEvictDistM
         }
 
-        // Only keep spatially distinct keyframes (>= minStepM) in the 5-frame rig
+        let sharp = Self.volumeSharpness(volume)
+        let cur = CachedFrame(volume: volume, vioA: vioA, vioB: vioB, vioYawRad: vioYawRad, timestamp: timestamp, sharpness: sharp)
+
+        // Keep spatially distinct keyframes (>= minStepM or >= 18 deg turn) in the wider VIO rig
         if let last = history.last {
             let moved = hypot(vioA - last.vioA, vioB - last.vioB)
             let dy = abs(atan2(sin(vioYawRad - last.vioYawRad), cos(vioYawRad - last.vioYawRad))) * 180.0 / .pi
             if moved >= minStepM || dy >= 18.0 {
-                history.append(CachedFrame(volume: volume, vioA: vioA, vioB: vioB, vioYawRad: vioYawRad, timestamp: timestamp))
+                history.append(cur)
                 if history.count > maxFrames { history.removeFirst() }
             }
         } else {
-            history.append(CachedFrame(volume: volume, vioA: vioA, vioB: vioB, vioYawRad: vioYawRad, timestamp: timestamp))
+            history.append(cur)
         }
 
         // Fuse current frame (anchor) with all other keyframes in `history`
         var framesToFuse: [CachedFrame] = history
         if let last = framesToFuse.last, hypot(vioA - last.vioA, vioB - last.vioB) > 0.1 {
-            framesToFuse.append(CachedFrame(volume: volume, vioA: vioA, vioB: vioB, vioYawRad: vioYawRad, timestamp: timestamp))
+            framesToFuse.append(cur)
             if framesToFuse.count > maxFrames { framesToFuse.removeFirst() }
         }
 
-        let cur = CachedFrame(volume: volume, vioA: vioA, vioB: vioB, vioYawRad: vioYawRad, timestamp: timestamp)
         let fused = fuseVolumes(anchor: cur, others: framesToFuse.filter {
             hypot($0.vioA - cur.vioA, $0.vioB - cur.vioB) > 0.5 || abs($0.timestamp - cur.timestamp) > 0.2
         })
         let nFused = fused.count
 
-        // Calibrated Bayesian fusion: single frame uses 0.35 * temp; multi-frame uses up to 0.55 * temp
-        let tempScale: Float = nFused >= 3 ? 0.55 : (nFused == 2 ? 0.45 : 0.35)
-        let effTemp = max(4.0, min(20.0, volume.temp * tempScale))
+        // Calibrated multi-frame effective temperature scaling smoothly with sqrt(nFused) (1-fr ~14, 5-fr ~32, 8-fr ~32)
+        let effTemp = max(6.0, min(32.0, volume.temp * 0.38 * sqrt(Float(nFused))))
         let gpsSigma = max(8.0, min(18.0, gpsAccuracyM))
         let gpsLocal = f0.local(gpsLat, gpsLon, 0)
 
@@ -547,13 +584,27 @@ final class CompassMatcher {
         )
     }
 
-    /// Rigidly warp historical volumes into the anchor frame's coordinate frame using ARKit VIO relative motion.
+    /// Rigidly warp historical volumes into the anchor frame's coordinate frame using ARKit VIO relative motion
+    /// with per-voxel sharpness-weighted averaging across in-bounds samples.
     /// In `Vio`: `a, b` are level VIO meters, `yaw` is CW from `+b` in radians.
     /// So forward unit vector in VIO = `(sin(yaw), cos(yaw))`, right unit vector = `(cos(yaw), -sin(yaw))`.
     private func fuseVolumes(anchor: CachedFrame, others: [CachedFrame]) -> (scores: [Float], count: Int) {
         let R = CompassVolume.nRot, H = CompassVolume.gridSize
-        var out = anchor.volume.scores
-        if others.isEmpty { return (out, 1) }
+        if others.isEmpty { return (anchor.volume.scores, 1) }
+
+        var out = [Float](repeating: -1e9, count: R * H * H)
+        var wSum = [Float](repeating: 0, count: R * H * H)
+        let w0 = anchor.sharpness
+        for r in anchor.volume.activeBins {
+            let base = r * H * H
+            for i in 0..<(H * H) {
+                let s0 = anchor.volume.scores[base + i]
+                if s0.isFinite && s0 > -1e8 {
+                    out[base + i] = w0 * s0
+                    wSum[base + i] = w0
+                }
+            }
+        }
 
         let anchorFrame = Frame0(lat: anchor.volume.centerLat, lon: anchor.volume.centerLon)
         let ca0 = cos(anchor.vioYawRad), sa0 = sin(anchor.vioYawRad)
@@ -571,6 +622,7 @@ final class CompassMatcher {
             // Offset between other's map center and anchor's map center in meters
             let mapOff = anchorFrame.local(other.volume.centerLat, other.volume.centerLon, 0)
             let oScores = other.volume.scores
+            let wt = other.sharpness
             used += 1
 
             for r in anchor.volume.activeBins {
@@ -585,30 +637,41 @@ final class CompassMatcher {
                 let srcBase = rOther * H * H
                 for y in 0..<H {
                     let fy = Double(y) - dN
-                    let y0 = max(0, min(H - 1, Int(floor(fy))))
-                    let y1 = max(0, min(H - 1, y0 + 1))
-                    let wy = Float(max(0.0, min(1.0, fy - Double(y0))))
+                    if fy < 0.0 || fy > Double(H - 1) { continue }
+                    let y0 = Int(floor(fy))
+                    let y1 = min(H - 1, y0 + 1)
+                    let wy = Float(fy - Double(y0))
                     for x in 0..<H {
                         let fx = Double(x) + dE
-                        let x0 = max(0, min(H - 1, Int(floor(fx))))
-                        let x1 = max(0, min(H - 1, x0 + 1))
-                        let wx = Float(max(0.0, min(1.0, fx - Double(x0))))
+                        if fx < 0.0 || fx > Double(H - 1) { continue }
+                        let x0 = Int(floor(fx))
+                        let x1 = min(H - 1, x0 + 1)
+                        let wx = Float(fx - Double(x0))
                         let v00 = oScores[srcBase + y0 * H + x0]
                         let v10 = oScores[srcBase + y0 * H + x1]
                         let v01 = oScores[srcBase + y1 * H + x0]
                         let v11 = oScores[srcBase + y1 * H + x1]
                         if v00 > -1e8 && v10 > -1e8 && v01 > -1e8 && v11 > -1e8 {
                             let s = (1 - wx) * (1 - wy) * v00 + wx * (1 - wy) * v10 + (1 - wx) * wy * v01 + wx * wy * v11
-                            out[dstBase + y * H + x] += s
+                            let idx = dstBase + y * H + x
+                            if wSum[idx] > 0 {
+                                out[idx] += wt * s
+                                wSum[idx] += wt
+                            } else {
+                                out[idx] = wt * s
+                                wSum[idx] = wt
+                            }
                         }
                     }
                 }
             }
         }
-        let inv = 1.0 / Float(used)
         for r in anchor.volume.activeBins {
             let base = r * H * H
-            for i in 0..<(H * H) { out[base + i] *= inv }
+            for i in 0..<(H * H) {
+                let w = wSum[base + i]
+                if w > 0 { out[base + i] /= w } else { out[base + i] = -1e9 }
+            }
         }
         return (out, used)
     }
@@ -733,10 +796,68 @@ final class CompassMatcher {
         let sdPosM = max(2.5, min(8.0, basePosSD / max(0.45, conf5m)))
         let sdYawDeg = framesFused >= 3 ? 4.5 : (framesFused == 2 ? 5.5 : 7.0)
 
+        // Calibrated 2x2 anisotropic spatial covariance in +-14 m window around peak:
+        // preserves exact calibrated `sdPosM` on the sharp (lateral) axis and ONLY inflates
+        // the ambiguous longitudinal ridge up to 2.0x (never overconfident at night!).
+        let ly0 = max(0, bestY - 14), ly1 = min(H - 1, bestY + 14)
+        let lx0 = max(0, bestX - 14), lx1 = min(H - 1, bestX + 14)
+        let subH = ly1 - ly0 + 1, subW = lx1 - lx0 + 1
+        var wXY = [Double](repeating: 0.0, count: subH * subW)
+        var swXY = 0.0
+        for r in activeBins {
+            let base = r * H * H
+            for y in ly0...ly1 {
+                let rowOff = (y - ly0) * subW
+                for x in lx0...lx1 {
+                    let v = lp[base + y * H + x]
+                    if v < maxLP - 30 { continue }
+                    let w = exp(0.5 * Double(v - maxLP))
+                    wXY[rowOff + (x - lx0)] += w
+                    swXY += w
+                }
+            }
+        }
+
+        var varE = sdPosM * sdPosM
+        var varN = sdPosM * sdPosM
+        var covEN = 0.0
+        if swXY > 1e-9 {
+            var cEE = 0.0, cNN = 0.0, cEN = 0.0
+            for y in ly0...ly1 {
+                let dn = (31.5 - Double(y)) - estNorth
+                let rowOff = (y - ly0) * subW
+                for x in lx0...lx1 {
+                    let w = wXY[rowOff + (x - lx0)]
+                    if w <= 0 { continue }
+                    let de = (Double(x) - 31.5) - estEast
+                    cEE += w * de * de
+                    cNN += w * dn * dn
+                    cEN += w * de * dn
+                }
+            }
+            cEE = cEE / swXY + 1.0
+            cNN = cNN / swXY + 1.0
+            cEN = cEN / swXY
+            let tr = cEE + cNN
+            let diff = cEE - cNN
+            let disc = hypot(diff, 2.0 * cEN)
+            let lamMax = max(0.5, 0.5 * (tr + disc))
+            let lamMin = max(0.5, 0.5 * (tr - disc))
+            let ratio = min(2.0, max(1.0, (lamMax / lamMin).squareRoot()))
+            let theta = 0.5 * atan2(2.0 * cEN, diff)
+            let ux = cos(theta), uy = sin(theta)
+            let vMin = sdPosM * sdPosM
+            let vMax = (sdPosM * ratio) * (sdPosM * ratio)
+            varE = vMax * ux * ux + vMin * uy * uy
+            varN = vMax * uy * uy + vMin * ux * ux
+            covEN = (vMax - vMin) * ux * uy
+        }
+
         return CompassFix(
             lat: wCoord.lat, lon: wCoord.lon, yawDeg: estYaw,
             sdPosM: sdPosM, sdYawDeg: sdYawDeg,
-            confidence: conf5m, framesFused: framesFused, shiftFromGPSM: shiftM
+            confidence: conf5m, framesFused: framesFused, shiftFromGPSM: shiftM,
+            varE: varE, covEN: covEN, varN: varN
         )
     }
 }
