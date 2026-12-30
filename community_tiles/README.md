@@ -154,3 +154,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_nmjddq1u_s6.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=845349936192943) |
 | `*.mly_nmjddq1u_s3.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=917671452386656) |
 | `*.mly_uvdpme3z_s0.cbin` | 4004 (Mapillary) | 09 June 2026 | [Mapillary `uvdpMe3zNX59rb`](https://www.mapillary.com/app/?pKey=929230299526918) |
+| `*.mly_8fkrsjqj_s0.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `8FKrSjqJ3My7i5`](https://www.mapillary.com/app/?pKey=484280357362688) |
