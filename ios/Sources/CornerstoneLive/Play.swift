@@ -32,7 +32,8 @@ func length(_ m: Double, fine: Bool = false) -> String {
     @Published private(set) var route: [CLLocationCoordinate2D] = []
     @Published var destination: (name: String, place: Square.Place)? = nil
     private let file = URL.applicationSupportDirectory.appending(path: "game.json")
-    private var last: Square.Place?, target: String?, askedAt = Date.distantPast, flashed = 0
+    private(set) var last: Square.Place?
+    private var target: String?, askedAt = Date.distantPast, flashed = 0
 
     init() { if let d = try? Data(contentsOf: file), let s = try? JSONDecoder().decode(Save.self, from: d) { save = s } }
     private func keep() { try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try? JSONEncoder().encode(save).write(to: file, options: .atomic) }
