@@ -45,6 +45,7 @@ def compass_bin(tmp_path_factory):
             SWIFTC, "-O",
             str(SWIFT_SRC / "Fusion.swift"),
             str(SWIFT_SRC / "OSMCompassEngine.swift"),
+            *(str(SWIFT_SRC / f"{f}.swift") for f in ("Game", "Strings", "LocalVPSEngine")),
             str(ROOT / "ios/test/compass/main.swift"),
             "-o", str(out),
             "-module-cache-path", str(d / "cache"),
@@ -179,6 +180,65 @@ def test_swift_osm_rasterizer_edge_cases(compass_bin):
     assert out[2].startswith("OK 0 0 0 false")
     assert out[3].startswith("OK 0 0 0 false")
     assert out[4].startswith("OK 16384 0 0 true 1"), out[4]
+
+
+# ---------------------------------------------------------------------------
+# 1b. What the app asks OpenStreetMap for: the square, never the position
+# ---------------------------------------------------------------------------
+
+PLACES = [(51.5101, -0.0859), (52.4862, -1.8904), (40.7, -74.0), (-33.9, 151.2), (64.1, -21.9), (-54.8, -68.3), (0.0004, 0.0003), (78.2, 15.6), (-17.8, 179.9999), (-17.8, -179.9999)]
+
+
+def _inside(square, n=7):
+    """Points all over a square, right up to its edges."""
+    sys.path.insert(0, str(ROOT / "vps"))
+    import s2
+    (a, b, c, d), k = np.array(s2.corners(square)), np.linspace(1e-4, 1 - 1e-4, n)  # 15 mm in: the edges bow slightly
+    lon0 = a[1]
+    for p in (b, c, d): p[1] = lon0 + math.remainder(p[1] - lon0, 360)
+    pts = [(1 - u) * (1 - v) * a + u * (1 - v) * b + u * v * c + (1 - u) * v * d for u in k for v in k]
+    pts = [(la, math.remainder(lo, 360)) for la, lo in pts]
+    return [p for p in pts if s2.cell(*p, 16) == square]
+
+
+@pytest.mark.parametrize("lat,lon", PLACES)
+def test_osm_request_gives_away_only_the_square(compass_bin, lat, lon):
+    sys.path.insert(0, str(ROOT / "vps"))
+    import re
+    import s2
+    from geo_utils import Projection
+
+    square = s2.cell(lat, lon, 16)
+    pts = _inside(square)
+    assert len(pts) == 49
+    out = _run_bin(compass_bin, [f"QUERY {la!r} {lo!r}" for la, lo in pts])
+    assert len(set(out)) == 1, "the request changes with the position inside the square"
+    token, query = out[0].split(" ", 1)
+    assert token == s2.token(square)
+
+    boxes = re.findall(r"(?:node|way)\(([^)]*)\)", query)
+    assert len(boxes) == 2 and boxes[0] == boxes[1]
+    s, w, n, e = map(float, boxes[0].split(","))
+    assert -90 < s < n < 90 and -180 <= w <= 180 and -180 <= e <= 180
+    # A 64 m crop centred anywhere in the square must lie inside the box
+    for la, lo in pts:
+        x, y = Projection(la, lo).project(np.array([[s, lo + math.remainder(w - lo, 360)], [n, lo + math.remainder(e - lo, 360)]])).T[:2]
+        assert x[0] <= -32 and y[0] <= -32 and x[1] >= 32 and y[1] >= 32, (la, lo, x, y)
+        assert max(-x[0], -y[0], x[1], y[1]) < 320  # and the download stays small
+
+
+def test_osm_request_differs_between_squares_and_refuses_the_poles(compass_bin):
+    a, b, pole = _run_bin(compass_bin, ["QUERY 52.4862 -1.8904", "QUERY 52.4900 -1.8904", "QUERY 89.9 10"])
+    assert a != b and pole.endswith(" NIL")
+
+
+def test_app_never_puts_its_position_in_a_request():
+    """The runner may turn a position into a square, and nothing else, before the request goes out."""
+    src = (SWIFT_SRC / "OSMCompassRunner.swift").read_text()
+    body = src[src.index("func fetchOSMJSON("):src.index("/// Aspect-preserving")]
+    code = "\n".join(l.split("//")[0] for l in body.splitlines()[1:])
+    import re
+    assert re.findall(r".*\b(?:lat|lon)\b.*", code) == ["        let tok = Square.at(lat, lon)"]
 
 
 # ---------------------------------------------------------------------------

@@ -4,8 +4,8 @@ import Foundation
 
 /// On-device iOS Tier-2 fallback runner powered by Apache-2.0 Cornerstone-Compass v2:
 ///   1. Runs ONLY when the user's current street has no `.cbin` S2 tile (unmapped street anywhere on Earth).
-///   2. Downloads a tiny (~10-20 KB) Overpass OpenStreetMap JSON around noisy GPS (cached locally by S2 cell,
-///      primary + fallback Overpass mirror, rate-limit backoff).
+///   2. Downloads Overpass OpenStreetMap JSON for the whole S2 square the phone is in, so the exact position is never sent
+///      (cached locally by square, primary + fallback Overpass mirror, rate-limit backoff).
 ///   3. Rasterizes (area, way, node) into 128x128x3 via pure-Swift `OSMRasterizer`, runs `CompassOSM.mlpackage`
 ///      (cached while within 15 m of patch center) and `CompassBEV.mlpackage` on Apple Neural Engine.
 ///   4. Runs `CompassMatcher` 3-DoF FFT correlation + 5-frame ARKit VIO rigid fusion + calibrated Bayesian priors.
@@ -22,7 +22,7 @@ final class OSMCompassRunner {
     private var cachedTemp: Float = 33.78
     private var lastOSMData: (token: String, data: Data)?
     private var overpassBackoffUntil: Date = .distantPast
-    private let maxOSMBytes = 2_097_152  // 2 MB hard safety cap
+    private let maxOSMBytes = 4_194_304  // 4 MB hard safety cap (a dense city-centre square is about 1 MB)
 
     private static let overpassEndpoints = [
         "https://overpass-api.de/api/interpreter",
@@ -31,7 +31,9 @@ final class OSMCompassRunner {
 
     init() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        self.cacheDir = caches.appendingPathComponent("CornerstoneOSMCache", isDirectory: true)
+        // Older versions kept files centred on the exact position, which also missed part of the square: remove them.
+        try? FileManager.default.removeItem(at: caches.appendingPathComponent("CornerstoneOSMCache", isDirectory: true))
+        self.cacheDir = caches.appendingPathComponent("CornerstoneOSMSquares", isDirectory: true)
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
 
         self.modelLoadTask = Task.detached(priority: .utility) {
@@ -75,9 +77,9 @@ final class OSMCompassRunner {
         return (b, o)
     }
 
-    /// Fetch or load cached Overpass OSM JSON covering +-75 m around `(lat, lon)`.
+    /// Fetch or load cached Overpass OSM JSON for the S2 square holding `(lat, lon)`. Only the square is sent, never the position.
     private func fetchOSMJSON(lat: Double, lon: Double) async -> Data? {
-        let tok = S2.token(lat: lat, lon: lon, level: 16)
+        let tok = Square.at(lat, lon)
         if let mem = lastOSMData, mem.token == tok { return mem.data }
 
         let local = cacheDir.appendingPathComponent("\(tok).json")
@@ -87,14 +89,8 @@ final class OSMCompassRunner {
         }
         guard Date() >= overpassBackoffUntil else { return nil }
 
-        let dLat = 75.0 / 111_195.0
-        let dLon = 75.0 / max(1000.0, 111_195.0 * cos(lat * .pi / 180.0))
-        let s = String(format: "%.6f", lat - dLat)
-        let n = String(format: "%.6f", lat + dLat)
-        let w = String(format: "%.6f", lon - dLon)
-        let e = String(format: "%.6f", lon + dLon)
-        let query = "[out:json][timeout:6];(node(\(s),\(w),\(n),\(e));way(\(s),\(w),\(n),\(e)););out body;>;out skel qt;"
-        guard let bodyData = ("data=" + (query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")).data(using: .utf8) else { return nil }
+        guard let query = OSMRequest.query(tok),
+              let bodyData = ("data=" + (query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")).data(using: .utf8) else { return nil }
 
         for endpoint in Self.overpassEndpoints {
             guard let url = URL(string: endpoint) else { continue }

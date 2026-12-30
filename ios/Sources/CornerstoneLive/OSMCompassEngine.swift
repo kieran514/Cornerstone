@@ -27,6 +27,32 @@ struct OSMRaster {
     }
 }
 
+/// What the app asks an OpenStreetMap server for. It depends only on the S2 square the phone is in, never on where in it,
+/// so the server learns no more than a map tile download would show.
+enum OSMRequest {
+    /// Added round the square, so a crop centred anywhere in it, even on its edge, is fully covered.
+    static let marginM = OSMRaster.halfM + 8.0
+
+    /// South, west, north, east in degrees. West is greater than east across the date line, as Overpass expects.
+    static func box(_ token: String) -> (s: Double, w: Double, n: Double, e: Double)? {
+        let c = Square.corners(token)
+        guard let first = c.first else { return nil }
+        let lats = c.map(\.lat), lons = c.map { first.lon + remainder($0.lon - first.lon, 360) }
+        let s = lats.min()! - marginM / 110_500, n = lats.max()! + marginM / 110_500  // the shortest degree of latitude, so never too small
+        guard s > -89.5, n < 89.5 else { return nil }
+        let dLon = marginM / (111_195 * cos(max(abs(s), abs(n)) * .pi / 180))
+        return (s, remainder(lons.min()! - dLon, 360), n, remainder(lons.max()! + dLon, 360))
+    }
+
+    static func query(_ token: String) -> String? {
+        guard let b = box(token) else { return nil }
+        func down(_ x: Double) -> String { String(format: "%.6f", floor(x * 1e6) / 1e6) }
+        func up(_ x: Double) -> String { String(format: "%.6f", ceil(x * 1e6) / 1e6) }
+        let area = "\(down(b.s)),\(down(b.w)),\(up(b.n)),\(up(b.e))"
+        return "[out:json][timeout:6];(node(\(area));way(\(area)););out body;>;out skel qt;"
+    }
+}
+
 enum OSMRasterizer {
     private static let buildingKeys: Set<String> = ["building", "building:part"]
 
