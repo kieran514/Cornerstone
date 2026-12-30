@@ -78,7 +78,7 @@ while let line = readLine() {
             gpsEastM: gpsE, gpsNorthM: gpsN, gpsSigmaM: gpsSig,
             compassYawDeg: comp, compassSigmaDeg: 35.0, framesFused: nFr
         ) {
-            print("FIX \(fix.lat) \(fix.lon) \(fix.yawDeg) \(fix.sdPosM) \(fix.sdYawDeg) \(fix.confidence) \(fix.shiftFromGPSM)")
+            print("FIX \(fix.lat) \(fix.lon) \(fix.yawDeg) \(fix.sdPosM) \(fix.sdYawDeg) \(fix.confidence) \(fix.shiftFromGPSM) \(fix.varE) \(fix.covEN) \(fix.varN)")
         } else {
             print("NIL")
         }

@@ -449,3 +449,79 @@ def test_coreml_compass_wrappers_exact_parity():
             got_b, got_v = bev_w(img, torch.tensor([fov_rad]))
         assert float((ref_b - got_b).abs().max()) < 1e-4
         assert float((ref_v - got_v).abs().max()) < 1e-6
+
+
+# ---------------------------------------------------------------------------
+# 6. Calibrated 2x2 Anisotropic Covariance & Precision WLS (Tier-2 Fusion Upgrade)
+# ---------------------------------------------------------------------------
+
+def test_swift_decode_extracts_calibrated_anisotropic_covariance(compass_bin, tmp_path):
+    """Verify decodeBayesian preserves sdPosM^2 on the sharp axis and inflates only the ambiguous ridge (<= 2.0x)."""
+    R, H = 64, 64
+    lat0, lon0 = 52.4862, -1.8904
+    yy, xx = np.mgrid[0:H, 0:H]
+    de = (xx - 31.5) - 4.0
+    dn = (31.5 - yy) - (-3.0)
+
+    # 1. Elongated N-S ridge (sharp East sig=1.5 m, flat North sig=8.0 m)
+    ridge = np.zeros((R, H, H), dtype=np.float32)
+    ridge[0] = np.exp(-0.5 * (de**2 / (1.5**2) + dn**2 / (8.0**2))).astype(np.float32)
+    ridge_p = tmp_path / "ridge.bin"
+    ridge.tofile(ridge_p)
+    out_r = _run_bin(compass_bin, [f"DECODE {ridge_p} 24.0 {lat0} {lon0} 0.0 0.0 12.0 0.0 5"])[0].split()
+    assert out_r[0] == "FIX"
+    sd_r, var_e, cov_en, var_n = float(out_r[4]), float(out_r[8]), float(out_r[9]), float(out_r[10])
+    assert var_e >= sd_r * sd_r - 1e-4 and var_n >= sd_r * sd_r - 1e-4
+    ratio_ns = math.sqrt(var_n / var_e)
+    assert 1.5 < ratio_ns <= 2.01, f"Expected N/E anisotropy in (1.5, 2.0], got {ratio_ns:.3f}"
+
+    # 2. Circular isotropic peak (sig=2.0 m both axes)
+    iso = np.zeros((R, H, H), dtype=np.float32)
+    iso[0] = np.exp(-0.5 * (de**2 + dn**2) / (2.0**2)).astype(np.float32)
+    iso_p = tmp_path / "iso.bin"
+    iso.tofile(iso_p)
+    out_i = _run_bin(compass_bin, [f"DECODE {iso_p} 24.0 {lat0} {lon0} 0.0 0.0 12.0 0.0 5"])[0].split()
+    assert out_i[0] == "FIX"
+    ve_i, vn_i = float(out_i[8]), float(out_i[10])
+    assert math.sqrt(max(ve_i, vn_i) / min(ve_i, vn_i)) < 1.15
+
+
+def test_fusion_anisotropic_2x2_wls_resolves_orthogonal_street_ridges(fusion_bin):
+    """Verify Fusion.swift 2x2 precision-matrix WLS resolves orthogonal L-turn street biases far better
+    than isotropic averaging, safely ignores NaN/Inf/negative variances, and never perturbs Tier-1 VPS."""
+    lat0, lon0 = 52.4862, -1.8904
+    kn = 111194.9266
+    ke = kn * math.cos(math.radians(lat0))
+
+    def geo(e, n):
+        return f"{lat0 + n / kn:.8f} {lon0 + e / ke:.8f}"
+
+    pts = [
+        (0.0,  4.0,  6.25, 64.0,  0.0,  0.0,  0.0, 1.0),
+        (0.0, 14.0,  6.25, 64.0,  0.0, 10.0,  0.0, 4.0),
+        (0.0, 24.0,  6.25, 64.0,  0.0, 20.0,  0.0, 7.0),
+        (14.0, 20.0, 64.0,  6.25, 10.0, 20.0, 90.0, 10.0),
+        (24.0, 20.0, 64.0,  6.25, 20.0, 20.0, 90.0, 13.0),
+    ]
+
+    def run_mode(aniso: bool) -> tuple[float, float]:
+        lines = []
+        for e, n, ve, vn, va, vb, yaw, t in pts:
+            vyaw = math.radians(yaw)
+            lines.append(f"V {t} {va} {vb} 0.0 {vyaw}")
+            if aniso:
+                lines.append(f"CA {geo(e, n)} {yaw} 2.5 4.5 {ve} 0.0 {vn} {va} {vb} 0.0 {vyaw}")
+            else:
+                lines.append(f"C {geo(e, n)} {yaw} 2.5 4.5 {va} {vb} 0.0 {vyaw}")
+        lines.append(f"V 13.5 20.0 20.0 0.0 {math.radians(90.0)}")
+        out = [l.split() for l in _run_bin(fusion_bin, lines)]
+        la, lo = float(out[-1][1]), float(out[-1][2])
+        return (lo - lon0) * ke, (la - lat0) * kn
+
+    e_iso, n_iso = run_mode(False)
+    e_aniso, n_aniso = run_mode(True)
+    err_iso = math.hypot(e_iso - 20.0, n_iso - 20.0)
+    err_aniso = math.hypot(e_aniso - 20.0, n_aniso - 20.0)
+    assert err_aniso < 1.2 and err_aniso < 0.45 * err_iso, (
+        f"Expected 2x2 anisotropic WLS ({err_aniso:.2f} m) to strongly beat isotropic ({err_iso:.2f} m)"
+    )

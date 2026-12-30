@@ -22,7 +22,7 @@ struct Vio { var a, b, up, yaw: Double }  // a, b: level metres in VIO's own axe
 final class Fusion {
     enum Source: String { case none = "Waiting for GPS", gps = "GPS only", vio = "VIO and GPS", compass = "OSM Compass", vps = "VPS and VIO" }
     struct Answer { var p: Local, yaw: Double?, error: Double, source: Source, sinceFix: Double }
-    private struct Seen { var v: Vio, p: Local, yaw: Double?, sd, walked: Double, corners = 0, time = 0.0, yawSD = 0.012 }
+    private struct Seen { var v: Vio, p: Local, yaw: Double?, sd, walked: Double, corners = 0, time = 0.0, yawSD = 0.012, varE: Double? = nil, covEN: Double = 0.0, varN: Double? = nil }
 
     private(set) var origin: Frame0?
     private var gps: [Seen] = [], fixes: [Seen] = [], compassFixes: [Seen] = [], walked = 0.0, clock = 0.0, last: Vio?, turn: (c: Double, s: Double, mean: (a: Double, b: Double, up: Double), to: Local)?, source = Source.none, lastGPS: (p: Local, sd: Double)?, height: Double?, lastGood: Double?, lastCompass: Double?, visualRMS = 0.25, compassRMS = 4.5
@@ -51,14 +51,40 @@ final class Fusion {
         solve()
     }
 
-    /// Tier-2 fallback fix from Cornerstone-Compass v2 (OSM Neural BEV) when VPS cannot lock.
+    /// Tier-2 fallback fix from Cornerstone-Compass v3 (OSM Neural BEV) when VPS cannot lock.
+    /// Accepts optional calibrated 2x2 spatial covariance `(varE, covEN, varN)` so straight-road
+    /// lateral precision combines cleanly with turns/junctions without overconfidence.
     /// Automatically ignored whenever Tier-1 centimetre VPS fixes are agreeing.
-    func sawCompass(lat: Double, lon: Double, yaw: Double, sdPos: Double = 4.5, sdYawDeg: Double = 6.0, at v: Vio) {
+    func sawCompass(
+        lat: Double,
+        lon: Double,
+        yaw: Double,
+        sdPos: Double = 4.5,
+        sdYawDeg: Double = 6.0,
+        varE: Double? = nil,
+        covEN: Double = 0.0,
+        varN: Double? = nil,
+        at v: Vio
+    ) {
         guard lat.isFinite, lon.isFinite, yaw.isFinite, sdPos.isFinite, sdYawDeg.isFinite else { return }
         if origin == nil { origin = Frame0(lat: lat, lon: lon) }
         let clampedPos = max(2.5, min(12.0, sdPos))
         let clampedYawRad = max(0.05, min(0.35, sdYawDeg * .pi / 180.0))
-        compassFixes.append(Seen(v: v, p: origin!.local(lat, lon, 0), yaw: yaw * .pi / 180, sd: clampedPos, walked: walked, corners: 0, time: clock, yawSD: clampedYawRad))
+        let minVar = clampedPos * clampedPos
+        var sVE: Double? = nil, sVN: Double? = nil, sCEN = 0.0
+        if let ve = varE, let vn = varN, ve.isFinite, vn.isFinite, covEN.isFinite {
+            let cve = max(minVar, min(256.0, ve))
+            let cvn = max(minVar, min(256.0, vn))
+            let maxCov = 0.85 * (cve * cvn).squareRoot()
+            sVE = cve
+            sVN = cvn
+            sCEN = max(-maxCov, min(maxCov, covEN))
+        }
+        compassFixes.append(Seen(
+            v: v, p: origin!.local(lat, lon, 0), yaw: yaw * .pi / 180,
+            sd: clampedPos, walked: walked, corners: 0, time: clock, yawSD: clampedYawRad,
+            varE: sVE, covEN: sCEN, varN: sVN
+        ))
         compassFixes.removeAll { walked - $0.walked > 120 || (clock > 0 && clock - $0.time > 150) }
         if compassFixes.count > 30 { compassFixes.removeFirst() }
         solve()
@@ -126,15 +152,62 @@ final class Fusion {
         }
         guard known > 16, hypot(C, S) > 0 else { turn = nil; source = .gps; return }  // direction known to about 15 degrees or better, else GPS alone is safer
         // Direction gains from a long stretch, position does not (VIO's length can be 1% off): the shift comes from the last few metres of photos.
-        let r = hypot(C, S), newest = activeVPS.map(\.walked).max() ?? goodCompass.map(\.walked).max() ?? walked, since = walked - newest; sw = 0; a = 0; b = 0; e = 0; n = 0
-        for (s, w, tier) in all {
-            let k: Double
-            if tier == 2 { k = exp(-(newest - s.walked) / 6) / (s.sd * s.sd + 9e-4 * since * since) }
-            else if tier == 1 { k = exp(-(newest - s.walked) / 18) / (s.sd * s.sd + 9e-4 * since * since) }
-            else { k = w }
-            sw += k; a += k * s.v.a; b += k * s.v.b; e += k * s.p.e; n += k * s.p.n
+        let r = hypot(C, S), cRot = C / r, sRot = S / r
+        let newest = activeVPS.map(\.walked).max() ?? goodCompass.map(\.walked).max() ?? walked, since = walked - newest
+        let useAnisoCompass = activeVPS.isEmpty && goodCompass.contains(where: { $0.varE != nil && $0.varN != nil })
+        if useAnisoCompass {
+            // Exact 2x2 precision-matrix WLS for Tier-2 Compass translation: preserves sharp lateral accuracy
+            // while letting turns/junctions resolve longitudinal ambiguity along straight streets.
+            var hee = 0.0, hen = 0.0, hnn = 0.0, re = 0.0, rn = 0.0
+            for (s, w, tier) in all {
+                let rotE = cRot * s.v.a - sRot * s.v.b
+                let rotN = sRot * s.v.a + cRot * s.v.b
+                let deObs = s.p.e - rotE
+                let dnObs = s.p.n - rotN
+                let lee: Double, len: Double, lnn: Double
+                if tier == 1 {
+                    let ageDecay = exp(-(newest - s.walked) / 18.0)
+                    let vioVar = 9e-4 * since * since
+                    let ve = (s.varE ?? (s.sd * s.sd)) + vioVar
+                    let vn = (s.varN ?? (s.sd * s.sd)) + vioVar
+                    let cen = s.varE != nil ? s.covEN : 0.0
+                    let det = max(1e-3, ve * vn - cen * cen)
+                    lee = ageDecay * vn / det
+                    lnn = ageDecay * ve / det
+                    len = -ageDecay * cen / det
+                } else {
+                    lee = w; lnn = w; len = 0.0
+                }
+                hee += lee; hen += len; hnn += lnn
+                re += lee * deObs + len * dnObs
+                rn += len * deObs + lnn * dnObs
+            }
+            let detH = hee * hnn - hen * hen
+            if detH > 1e-9 {
+                let te = (hnn * re - hen * rn) / detH
+                let tn = (-hen * re + hee * rn) / detH
+                turn = (cRot, sRot, (0, 0, 0), Local(e: te, n: tn, up: 0))
+            } else {
+                sw = 0; a = 0; b = 0; e = 0; n = 0
+                for (s, w, tier) in all {
+                    let k = tier == 1 ? exp(-(newest - s.walked) / 18) / (s.sd * s.sd + 9e-4 * since * since) : w
+                    sw += k; a += k * s.v.a; b += k * s.v.b; e += k * s.p.e; n += k * s.p.n
+                }
+                turn = (cRot, sRot, (a / sw, b / sw, 0), Local(e: e / sw, n: n / sw, up: 0))
+            }
+        } else {
+            // Exact isotropic Tier-1 VPS / fallback path (unchanged bit-for-bit!)
+            sw = 0; a = 0; b = 0; e = 0; n = 0
+            for (s, w, tier) in all {
+                let k: Double
+                if tier == 2 { k = exp(-(newest - s.walked) / 6) / (s.sd * s.sd + 9e-4 * since * since) }
+                else if tier == 1 { k = exp(-(newest - s.walked) / 18) / (s.sd * s.sd + 9e-4 * since * since) }
+                else { k = w }
+                sw += k; a += k * s.v.a; b += k * s.v.b; e += k * s.p.e; n += k * s.p.n
+            }
+            turn = (cRot, sRot, (a / sw, b / sw, 0), Local(e: e / sw, n: n / sw, up: 0))
         }
-        turn = (C / r, S / r, (a / sw, b / sw, 0), Local(e: e / sw, n: n / sw, up: 0)); if suw > 0 { height = (up - u) / suw }
+        if suw > 0 { height = (up - u) / suw }
         if activeVPS.count >= 2, let t = turn {
             var sq = 0.0
             for f in activeVPS {

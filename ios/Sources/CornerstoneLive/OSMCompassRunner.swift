@@ -12,7 +12,7 @@ import Foundation
 final class OSMCompassRunner {
     private let cacheDir: URL
     private let ci = CIContext()
-    private let matcher = CompassMatcher(maxFrames: 5, maxAgeSec: 30.0, minStepM: 2.5)
+    private let matcher = CompassMatcher(maxFrames: 8, maxAgeSec: 50.0, minStepM: 3.5, maxEvictDistM: 32.0)
     private var bevModel: MLModel?
     private var osmModel: MLModel?
     private var modelLoadTask: Task<(MLModel?, MLModel?), Never>?

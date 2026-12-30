@@ -214,7 +214,7 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                         self.fusion.sawVPS(lat: res.lat, lon: res.lon, up: res.alt, yaw: res.yawDeg, corners: res.inliers, at: v)
                     } else if let fix = compFix {
                         self.corners = 0
-                        self.fusion.sawCompass(lat: fix.lat, lon: fix.lon, yaw: fix.yawDeg, sdPos: fix.sdPosM, sdYawDeg: fix.sdYawDeg, at: v)
+                        self.fusion.sawCompass(lat: fix.lat, lon: fix.lon, yaw: fix.yawDeg, sdPos: fix.sdPosM, sdYawDeg: fix.sdYawDeg, varE: fix.varE, covEN: fix.covEN, varN: fix.varN, at: v)
                     }
                     self.note = "\(finalMsg) (\(Int(finalMs)) ms on-device)."
                 }
