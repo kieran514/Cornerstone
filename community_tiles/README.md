@@ -168,3 +168,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_9ottcqmc_s1.cbin` | adam2 (Mapillary) | 27 June 2017 | [Mapillary `9ottcqmczuonii`](https://www.mapillary.com/app/?pKey=287984489569738) |
 | `*.mly_1y7nhcfe_s2.cbin` | laye (Mapillary) | 14 March 2019 | [Mapillary `1Y7nHcFEqkaqon`](https://www.mapillary.com/app/?pKey=4011085182302874) |
 | `*.mly_k397y4s1_s1.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `k397y4s10xx89h`](https://www.mapillary.com/app/?pKey=870690237138662) |
+| `*.mly_ycpesboc_s0.cbin` | mr1 (Mapillary) | 31 August 2026 | [Mapillary `yCpeSbOcJ5QmTG`](https://www.mapillary.com/app/?pKey=2155784542025871) |
