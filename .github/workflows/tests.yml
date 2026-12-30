@@ -39,4 +39,4 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install --no-cache-dir pytest==8.3.5 numpy==2.2.6 pydantic==2.10.6
-      - run: SWIFTC="$(xcrun -f swiftc)" pytest tests/test_game.py tests/test_swift_app.py -q
+      - run: SDKROOT="$(xcrun --show-sdk-path)" SWIFTC="$(xcrun -f swiftc)" pytest tests/test_game.py tests/test_swift_app.py -q
