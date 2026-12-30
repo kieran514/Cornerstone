@@ -8,6 +8,9 @@ resources:
   - Models/ALIKEDLocalPortrait.mlpackage
   - Models/DINOv2Look.mlpackage
   - Models/LightGlueALIKED.mlpackage
+  # For streets nobody has mapped yet: tools/export_coreml_compass.py. Without these two, delete both lines.
+  - Models/CompassBEV.mlpackage
+  - Models/CompassOSM.mlpackage
   - PrivacyInfo.xcprivacy
   - Languages/en.lproj
   - Languages/es.lproj

@@ -60,3 +60,21 @@ enum Cadence {
         return dt >= 3.0 || moved >= 5.0
     }
 }
+
+/// Lets one photo at a time use a runner. After an interruption a new photo can start while the old one is still being worked on.
+actor Turn {
+    private var taken = false, waiting: [CheckedContinuation<Void, Never>] = []
+    func take() async { if !taken { taken = true; return }; await withCheckedContinuation { waiting.append($0) } }
+    func give() { if waiting.isEmpty { taken = false } else { waiting.removeFirst().resume() } }
+}
+
+/// A value read and written from more than one thread.
+final class Guarded<T> {
+    private let lock = NSLock()
+    private var value: T
+    init(_ v: T) { value = v }
+    func get() -> T { lock.lock(); defer { lock.unlock() }; return value }
+    func set(_ v: T) { lock.lock(); defer { lock.unlock() }; value = v }
+    /// Returns the value and leaves another in its place, in one step.
+    func swap(_ v: T) -> T { lock.lock(); defer { lock.unlock() }; let old = value; value = v; return old }
+}

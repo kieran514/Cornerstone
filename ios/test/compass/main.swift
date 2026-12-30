@@ -47,6 +47,9 @@ while let line = readLine() {
         let tok = Square.at(Double(q[1])!, Double(q[2])!)
         print("\(tok) \(OSMRequest.query(tok) ?? "NIL")")
 
+    case "USABLE":
+        print(OSMRequest.usable(Data(base64Encoded: q.count > 1 ? q[1] : "") ?? Data()))
+
     case "RASTER_RAW":
         let data = Data(base64Encoded: q[1]) ?? Data()
         let lat = Double(q[2])!, lon = Double(q[3])!

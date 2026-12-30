@@ -51,6 +51,12 @@ enum OSMRequest {
         let area = "\(down(b.s)),\(down(b.w)),\(up(b.n)),\(up(b.e))"
         return "[out:json][timeout:6];(node(\(area));way(\(area)););out body;>;out skel qt;"
     }
+
+    /// Whether an answer may be kept. Overpass says 200 and adds a "remark" when it ran out of time or memory, and then things are missing.
+    static func usable(_ d: Data) -> Bool {
+        guard let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return false }
+        return o["elements"] is [Any] && o["remark"] == nil
+    }
 }
 
 enum OSMRasterizer {

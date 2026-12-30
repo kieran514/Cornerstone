@@ -20,7 +20,9 @@ final class LocalVPSRunner {
 
     private let baseURL: URL
     private let cacheDir: URL
-    private var manifest: Manifest?
+    private let index = Guarded<Manifest?>(nil)  // read by the GPS updates while a photo is being worked on
+    private var manifest: Manifest? { get { index.get() } set { index.set(newValue) } }
+    private let turn = Turn(), restart = Guarded(false)
     private var codebook: Codebook?
     private var loadedCells: [String: [MobileCell]] = [:]
     private var loadedOrder: [String] = []
@@ -124,7 +126,8 @@ final class LocalVPSRunner {
 
         if codebook == nil {
             let cbData = try await fetchCached(relPath: manifest.codebook, expectedSHA256: manifest.sha256?[manifest.codebook])
-            codebook = Codebook(bytes: cbData)
+            guard let cb = Codebook(bytes: cbData) else { throw URLError(.cannotDecodeContentData) }
+            codebook = cb
         }
         if wanted == activeAreaKey, let area = activeArea { return area }
 
@@ -133,6 +136,7 @@ final class LocalVPSRunner {
         for tok in wanted {
             if let cached = loadedCells[tok] {
                 cells.append(contentsOf: cached)
+                loadedOrder.removeAll { $0 == tok }; loadedOrder.append(tok)  // used just now, so the last to go
                 continue
             }
             let expectedFiles = manifest.files[tok] ?? []
@@ -150,15 +154,16 @@ final class LocalVPSRunner {
                 loadedCells[tok] = parsed
                 loadedOrder.removeAll { $0 == tok }
                 loadedOrder.append(tok)
-                while loadedOrder.count > maxMemoryCells {
-                    let victim = loadedOrder.removeFirst()
-                    if !wanted.contains(victim) { loadedCells.removeValue(forKey: victim) }
+                while loadedOrder.count > maxMemoryCells, let i = loadedOrder.firstIndex(where: { !wanted.contains($0) }) {
+                    loadedCells.removeValue(forKey: loadedOrder.remove(at: i))
                 }
             } else {
                 allCellsComplete = false
             }
         }
-        guard !cells.isEmpty else { return nil }
+        guard !cells.isEmpty else { throw URLError(.notConnectedToInternet) }  // mapped, but nothing arrived: not the same as unmapped
+        for tok in wanted where keystones.index(forKey: tok) == nil { if let c = loadedCells[tok] { keystones.updateValue(Self.keystone(tok, c), forKey: tok) } }
+        corners.set(keystones.values.compactMap { $0 })
         let area = LocalArea(cells: cells)
         // Only lock activeAreaKey when every tile downloaded cleanly so partial cells retry on the next tick
         if allCellsComplete {
@@ -169,6 +174,24 @@ final class LocalVPSRunner {
             activeArea = nil
         }
         return area
+    }
+
+    /// The corner to find in every square loaded so far.
+    struct Spot: Equatable { let square: String, lat, lon, up: Double }
+    private var keystones: [String: Spot?] = [:]
+    private let corners = Guarded<[Spot]>([])
+    var spots: [Spot] { corners.get() }
+    private static func keystone(_ token: String, _ cells: [MobileCell]) -> Spot? {
+        guard let c = cells.max(by: { $0.nPts < $1.nPts }) else { return nil }
+        let points = (0..<c.nPts).map { i in (0..<3).map { Double(c.xyzQ[i * 3 + $0]) * c.step } }, cameras = (0..<c.nViews).map { i in [3, 7, 11].map { Double(c.c2w[i * 16 + $0]) } }
+        guard let k = Keystone.pick(points: points, cameras: cameras) else { return nil }
+        return Spot(square: token, lat: c.origin.lat + (k[1] + c.mid.y) / 110574, lon: c.origin.lon + (k[0] + c.mid.x) / (111320 * cos(c.origin.lat * .pi / 180)), up: c.origin.alt + c.mid.z + k[2])
+    }
+
+    /// Which build of the public map a square is: the start of its files' checksums. Empty if it is not mapped.
+    func version(_ token: String) -> String {
+        guard let m = manifest, let files = m.files[token] else { return "" }
+        return String(files.compactMap { m.sha256?[$0]?.prefix(8) }.joined().prefix(16))
     }
 
     private struct LetterboxFrame {
@@ -351,10 +374,9 @@ final class LocalVPSRunner {
         return pairs
     }
 
-    /// Clear the 5-frame ARKit rigid-rig match cache (call on session start/stop/interruption).
-    func resetRigCache() {
-        rigCache.reset()
-    }
+    /// Clear the 5-frame ARKit rigid-rig match cache (call on session start/stop/interruption). It happens before the next photo, so a photo
+    /// still being worked on cannot put a frame of the old ARKit world into the new one.
+    func resetRigCache() { restart.set(true) }
 
     /// Ultra-fast (<0.2 ms) center-crop Y-plane sharpness score for zero-retain Lucky Imaging on live ARFrames.
     /// Returns (sharpness, meanLuma01) without allocating or retaining the CVPixelBuffer.
@@ -408,11 +430,24 @@ final class LocalVPSRunner {
         vioPose: [Double]? = nil,
         timestamp: Double = 0.0
     ) async -> (LocalArea.MatchResult?, Double, String) {
+        await turn.take()
+        if restart.swap(false) { rigCache.reset() }
+        let answer = await match(uprightImage, fovDeg, gCam, lat, lon, gpsAccuracyM, compassYawDeg, vioPred, vioPose, timestamp)
+        await turn.give()
+        return answer
+    }
+
+    private func match(
+        _ uprightImage: CIImage, _ fovDeg: Double, _ gCam: [Double], _ lat: Double, _ lon: Double, _ gpsAccuracyM: Double,
+        _ compassYawDeg: Double?, _ vioPred: (lat: Double, lon: Double, yawDeg: Double)?, _ vioPose: [Double]?, _ timestamp: Double
+    ) async -> (LocalArea.MatchResult?, Double, String) {
         let t0 = Date()
         guard let (dino, alLand, alPort, lightGlue) = await ensureModelsLoaded() else {
             return (nil, 0, "Add DINOv2Look, ALIKEDLocal* & LightGlueALIKED .mlpackage (run tools/export_coreml_vps.py)")
         }
-        guard let area = try? await prepareArea(lat: lat, lon: lon), let cb = codebook else {
+        let ready: LocalArea?
+        do { ready = try await prepareArea(lat: lat, lon: lon) } catch { return (nil, Date().timeIntervalSince(t0) * 1000, "Map download failed — check your connection") }
+        guard let area = ready, let cb = codebook else {
             return (nil, Date().timeIntervalSince(t0) * 1000, "This area isn't mapped yet — only community-mapped streets are supported")
         }
 

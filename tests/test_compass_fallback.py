@@ -241,6 +241,14 @@ def test_app_never_puts_its_position_in_a_request():
     assert re.findall(r".*\b(?:lat|lon)\b.*", code) == ["        let tok = Square.at(lat, lon)"]
 
 
+def test_only_whole_overpass_answers_are_kept(compass_bin):
+    """Overpass answers 200 with a "remark" when it ran out of time: keeping that would break the square for good."""
+    import base64
+    said = {b'{"elements": []}': "true", b'{"elements": [{"type": "node"}]}': "true", b'{"elements": [], "remark": "runtime error: Query timed out"}': "false",
+            b"<html>busy</html>": "false", b'{"elements": [{"type": "no': "false", b"[]": "false", b"{}": "false"}
+    assert _run_bin(compass_bin, ["USABLE " + base64.b64encode(k).decode() for k in said]) == list(said.values())
+
+
 # ---------------------------------------------------------------------------
 # 2. Compiled Swift 2D FFT 3-DoF correlation 1:1 parity vs PyTorch
 # ---------------------------------------------------------------------------
@@ -442,7 +450,7 @@ def test_swift_osm_rasterizer_on_real_uk_overpass_cache(compass_bin, tmp_path):
     """Verify compiled Swift OSMRasterizer matches Python geo_utils.py on real London & Birmingham Overpass JSONs."""
     from geo_utils import BoundaryBox, OSMTileManager, Projection
 
-    cache_dir = Path("/media/kieran/SSDNEW/Autocompass/OrienterNet/cache")
+    cache_dir = ROOT / "cache"
     samples = [
         (cache_dir / "osm_51.51261_-0.08469.json", 51.51261, -0.08469),
         (cache_dir / "osm_52.54656_-1.82228.json", 52.54656, -1.82228),

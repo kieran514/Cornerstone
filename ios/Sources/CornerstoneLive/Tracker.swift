@@ -24,6 +24,9 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published var gpsOff: Double?  // metres between GPS and us, when locked on
     @Published var marks: [SIMD3<Float>] = []  // the corners of the last photo, in ARKit's world, so they stay on the buildings
     @Published var smooth = true  // VIO is tracking normally
+    @Published var spots: [LocalVPSRunner.Spot] = []  // keystones of the squares around
+    @Published var trouble = ""  // a key of ios/strings.json: what the player can do about it
+    private(set) var tally = Tally()
 
     @Published var recorder: Recorder?  // set while a street is being recorded
     @Published var recorded = (seconds: 0.0, metres: 0.0)
@@ -66,7 +69,7 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
 
     private func begin(_ server: String, _ keep: Bool) {
         self.server = server; self.keep = keep; before = nil; turning = 0; let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd-HH-mm-ss"; name = "app-" + f.string(from: Date())
-        path = []; gpsPath = []; marks = []; corners = 0; gpsOff = nil; sure = 0; asked = 0; busy = false; pose = nil; lastSentPose = nil; gpsRelaxed = false; run += 1; fusion.clear()
+        path = []; gpsPath = []; marks = []; spots = []; trouble = ""; tally = Tally(); corners = 0; gpsOff = nil; sure = 0; asked = 0; busy = false; pose = nil; lastSentPose = nil; gpsRelaxed = false; run += 1; fusion.clear()
         compassYaw = nil; compassAt = 0; sharpHistory.removeAll(); lastSharpSample = 0; luckyDeadline = nil; localVPS?.resetRigCache(); osmCompass?.reset()
         location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone
         location.requestWhenInUseAuthorization(); location.startUpdatingLocation(); if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }; awake(true)
@@ -124,7 +127,7 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
     }
 
-    func session(_ session: ARSession, didFailWithError error: Error) { note = "Camera: " + error.localizedDescription; stop() }
+    func session(_ session: ARSession, didFailWithError error: Error) { stop(); note = "Camera: " + error.localizedDescription }  // stop() clears the note of a recording
     func sessionWasInterrupted(_ session: ARSession) { if recorder != nil { stop(); note = "Recording saved. It stopped because the app left the screen." } }  // ARKit starts from zero afterwards: better a new recording
     func sessionInterruptionEnded(_ session: ARSession) { if on { run += 1; pose = nil; lastSentPose = nil; gpsRelaxed = false; busy = false; luckyDeadline = nil; sharpHistory.removeAll(); localVPS?.resetRigCache(); osmCompass?.reset(); fusion.reset(); location.desiredAccuracy = kCLLocationAccuracyBestForNavigation; location.distanceFilter = kCLDistanceFilterNone; session.run(session.configuration!, options: [.resetTracking, .removeExistingAnchors]); began = ProcessInfo.processInfo.systemUptime } }
 
@@ -136,6 +139,9 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         if let y = a.yaw { heading = y * 180 / .pi }
         if a.source != .gps, path.last.map({ CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: CLLocation(latitude: w.lat, longitude: w.lon)) > 0.5 }) ?? true { path.append(c); Trail.thin(&path) }
     }
+
+    /// A place on the map in ARKit's world, to draw it where it stands. nil until the direction is known.
+    func inWorld(lat: Double, lon: Double, up: Double) -> SIMD3<Float>? { fusion.vio(lat: lat, lon: lon, up: up).map { SIMD3(Float($0.a), Float($0.up), Float(-$0.b)) } }
 
     /// Exact 4x4 row-major camera-to-ARKit-world matrix for the upright OpenCV RDF photo frame (consistent with `turned.camera`).
     private static func uprightVioPose(_ T: simd_float4x4, _ turned: Turned) -> [Double] {
@@ -176,7 +182,7 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             let fovDeg = across * 180.0 / .pi
             let gpsAcc = max(5.0, g.horizontalAccuracy)
             let gpsCoord = g.coordinate
-            let ts = frame.timestamp
+            let ts = frame.timestamp, dark = (frame.lightEstimate?.ambientIntensity ?? 1000) < 250, square = Square.at(from.latitude, from.longitude)
             let compassFallback = self.osmCompass
             Task.detached(priority: .userInitiated) { [weak self] in
                 let (res, ms, msg) = await local.localize(
@@ -204,19 +210,25 @@ final class Tracker: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                         finalMsg = cOut.message
                     }
                 }
+                let version = local.version(square), spots = local.spots
+                let said = "\(finalMsg) (\(Int(finalMs)) ms on-device).", street = compFix
                 await MainActor.run { [weak self] in
                     guard let self, mine == self.run, self.on else { return }
                     self.busy = false
+                    let outcome = Outcome.of(found: res != nil, sure: res?.sure == true, words: msg)
+                    self.tally.saw(outcome, square: square, map: version, dark: dark, ms: ms, at: ts)
+                    self.trouble = outcome == .offline ? "offline" : outcome == .unmapped ? "unmapped" : ""
+                    if self.spots != spots { self.spots = spots }
                     self.asked += 1
                     if let res, res.sure {
                         self.sure += 1
                         self.corners = res.inliers
                         self.fusion.sawVPS(lat: res.lat, lon: res.lon, up: res.alt, yaw: res.yawDeg, corners: res.inliers, at: v)
-                    } else if let fix = compFix {
+                    } else if let fix = street {
                         self.corners = 0
                         self.fusion.sawCompass(lat: fix.lat, lon: fix.lon, yaw: fix.yawDeg, sdPos: fix.sdPosM, sdYawDeg: fix.sdYawDeg, varE: fix.varE, covEN: fix.covEN, varN: fix.varN, at: v)
                     }
-                    self.note = "\(finalMsg) (\(Int(finalMs)) ms on-device)."
+                    self.note = said
                 }
             }
             return
