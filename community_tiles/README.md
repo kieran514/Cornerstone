@@ -160,3 +160,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_zvz_iwdx_s0.cbin` | adam2 (Mapillary) | 11 September 2017 | [Mapillary `zVz_Iwdx0RpGFp`](https://www.mapillary.com/app/?pKey=1435989880069751) |
 | `*.mly_uszlc7by_s1.cbin` | laye (Mapillary) | 17 October 2019 | [Mapillary `USZLC7byiZNVGy`](https://www.mapillary.com/app/?pKey=747139825965800) |
 | `*.mly_gkp3givk_s0.cbin` | techie2000 (Mapillary) | 11 May 2020 | [Mapillary `gkp3givk9danzr`](https://www.mapillary.com/app/?pKey=297734951842564) |
+| `*.mly_l5ghr0vr_s3.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `l5ghr0vr36zvm7`](https://www.mapillary.com/app/?pKey=183143690351334) |
