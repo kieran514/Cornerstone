@@ -124,3 +124,4 @@ A maintainer reviews it. After the merge, the tiles go live on their own.
 | `*.mly_f3oa2wp5_s4.cbin` | adam2 (Mapillary) | 28 April 2017 | [Mapillary `F3OA2wp5jDNEZB`](https://www.mapillary.com/app/?pKey=530614117962475) |
 | `*.mly_rux2354b_s0.cbin` | adam2 (Mapillary) | 04 September 2019 | [Mapillary `rux2354blyjz89`](https://www.mapillary.com/app/?pKey=1360727784311322) |
 | `*.mly_ukmvwllc_s1.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `uKmvWllc3m_JUE`](https://www.mapillary.com/app/?pKey=294493335569422) |
+| `*.mly_httdwjov_s0.cbin` | adam2 (Mapillary) | 11 September 2017 | [Mapillary `HttDWJovwlQcWM`](https://www.mapillary.com/app/?pKey=153174696781578) |
