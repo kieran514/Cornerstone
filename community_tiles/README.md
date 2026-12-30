@@ -299,3 +299,4 @@ If you add tiles from any of them, add a row here.
 | `*.kv_1330533_g14.cbin` | osmuk-waylens (Kartaview) | 27 January 2019 | [Kartaview `1330533`](https://kartaview.org/details/1330533/0) |
 | `*.kv_1338255_g2.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
 | `*.kv_1338255_g20.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g24.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
