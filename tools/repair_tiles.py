@@ -6,6 +6,7 @@ tiles with exact SO(3) poses and scaled 3D corners.
 """
 from __future__ import annotations
 
+import argparse
 import collections
 import math
 import struct
@@ -189,9 +190,9 @@ def write_repaired_tiles(
     for tok, vs in sorted(cells.items()):
         # Ensure no >max_z_jump discontinuity when two stretches land in the same S2 cell
         ups = [views[i]["up"] for i, _, _, _ in vs]
-        if len(ups) > 1 and max(abs(b - a) for a, b in zip(ups, ups[1:])) > max_z_jump:
-            med_up = float(np.median(ups))
-            vs = [item for item in vs if abs(views[item[0]]["up"] - med_up) <= max_z_jump]
+        breaks = [0] + [i for i in range(1, len(ups)) if abs(ups[i] - ups[i - 1]) > max_z_jump] + [len(ups)]
+        a, b = max(zip(breaks, breaks[1:]), key=lambda r: r[1] - r[0])  # the longest run without a jump
+        vs = vs[a:b]
         if not vs:
             continue
 
@@ -247,3 +248,29 @@ def write_repaired_tiles(
         dst.write_bytes(header + body)
         written.append(dst)
     return written
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("tag", help="recording to repair, as in <cell>.<tag>.cbin")
+    ap.add_argument("tiles", type=Path, help="folder holding its tiles")
+    ap.add_argument("photos", type=Path, help=".npz of the source photos, in the order taken: q (n, 384) look vectors made as vps/nearby.py makes them, "
+                                              "ll (n, 2) latitude and longitude, and optionally raw (n, 2), a second GPS to try")
+    ap.add_argument("out", type=Path, help="folder for the repaired tiles, named <cell>.<tag>_p.cbin")
+    a = ap.parse_args()
+    found = sorted(a.tiles.rglob(f"*.{a.tag}.cbin"))
+    if not found:
+        ap.error(f"no {a.tag} tiles in {a.tiles}")
+    src = np.load(a.photos)
+    views, G, GR, frame = match_recording(found, src["q"], src["ll"], src["raw"] if "raw" in src else None)
+    keep = max((repair_views(views, g) for g in (G, GR)), key=lambda k: (len(k), -np.median([v[2] for v in k]) if k else 0))
+    if not keep:
+        print(f"{a.tag}: no stretch follows its photos' GPS, so it needs mapping again")
+        return 1
+    made = write_repaired_tiles(views, keep, frame, a.tag + "_p", a.out)
+    print(f"{a.tag}: kept {len(keep)} of {len(views)} photos in {len(made)} tiles, typically {np.median([v[2] for v in keep]):.1f} m from their GPS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

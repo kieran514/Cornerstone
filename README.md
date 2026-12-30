@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://tiles.kieransaunders.com/mapped_so_far.gif" alt="A phone finds itself on a Birmingham street from what its camera sees, with a chart of the typical error: 9 cm in clear weather, 16 cm in rain, 26 cm in snow and 70 cm at night. The view then zooms out to every map square so far, with the latest count." width="100%"/>
   <br/>
-  <sub><i>A replay of a real phone walk in Birmingham, then every square mapped so far, redrawn whenever new tiles are merged. The walk's photos were matched on a PC. The errors come from a separate test on the <a href="https://www.boreas.utias.utoronto.ca/">Boreas</a> driving dataset (CC BY 4.0): the median over the photos it placed, out of 48 per condition, against survey-grade positions. At night it couldn't place 29% of them. Map © OpenStreetMap contributors.</i></sub>
+  <sub><i>A replay of a real phone walk in Birmingham, then every square mapped so far, redrawn whenever new tiles are merged. The walk's photos were matched on a PC. The errors come from a separate test on the <a href="https://www.boreas.utias.utoronto.ca/">Boreas</a> driving dataset (CC BY 4.0): the median over the photos it placed, out of 48 per condition, against survey-grade positions. At night it couldn't place 29% of them, and the app, which only accepts a match it is sure of, turns down about half. Map © OpenStreetMap contributors.</i></sub>
 </p>
 
 ### Works before your street is mapped
@@ -108,7 +108,7 @@ You need Linux, an NVIDIA GPU with 12 GB of memory, and about 30 GB of free disk
    python tools/export_mobile_tiles.py out/$NAME/vps_s2 community_tiles/$HANDLE
    rm -f community_tiles/$HANDLE/index.json community_tiles/$HANDLE/codebook.bin
    ```
-   **Recorded with the app?** Use its folder instead: `NAME` is the folder's name, and `python run_video.py --recording path/to/$NAME --stride 8` replaces the first command. It uses the phone's GPS and real distances, which is much more reliable. **Dashcam with a GPS track?** Add `--gps track.gpx`.
+   **Recorded with the app?** Use its folder instead: `NAME` is the folder's name, and `python run_video.py --recording path/to/$NAME --stride 8` replaces the first command. It uses the phone's GPS and real distances, which is much more reliable. **Any other video?** Add a GPS track of the drive with `--gps track.gpx` if you can. Without one, only the start is known and the rest is worked out from the shape of the streets, which can end up tens or even hundreds of metres off.
 
    Look at the route before going on. If it is on the wrong street or runs the wrong way, correct the start position or the heading and run it again. For a walk, `--mode walk` also helps.
 5. **Check the tiles and open a Pull Request** with only the `.cbin` files:
@@ -201,6 +201,28 @@ Median error over four real walks, each tested in landscape and portrait with th
 | **Boreas Night (`sure` / `med`)** | `31.2%` / `69 cm` (`SP-256`) | **`58.3–70.8%` / `66–75 cm`** (`ALIKED-500 + 2-pt`) | **Commercial wins (`2×`)** |
 | **Wrong-Street False Positives** | `0 / 96` | **`0 / 96`** | **Tie (zero FPs)** |
 | **400 m Monocular 180° U-Turn Loop** | **`0.42 m`** (`LoopMap`) | `3.38 m` (`MapAnything-Apache` + ICP/PGO) | **Monocular-only gap** *(phones use ARKit VIO)* |
+
+`Sure` above means at least 20 matching corners. **The app asks for 26**, because wrong streets sometimes reached 20:
+
+| 48 photos per condition | Clear | Rain | Snow | Night |
+|---|---:|---:|---:|---:|
+| Accepted at 26 corners | 100% | 100% | 94% | 52% |
+| Typical error of those | 9 cm | 16 cm | 23 cm | 63 cm |
+
+None of the accepted photos was in the wrong place. In a separate test on streets the photos weren't taken on, the limit of 26 let through 2 of 207 dashcam photos (21 at the old limit) and none of 557 open street photos (2 at the old limit). The limit was chosen on these same photos.
+
+<a id="open-photo-maps"></a>
+### 5. Maps Made from Open Street Photos
+
+Streets from Mapillary, Panoramax and KartaView are placed using every photo's own GPS, and refused if they don't follow it. They are less accurate than a street you record with the app:
+
+| | Result |
+|---|---|
+| Distance from the photos' own GPS | 1.5 m typical, over 137 streets |
+| Photos from other days that found themselves on the map | 55% (106 of 193, on 40 streets) |
+| Distance of those from their own GPS | 4.8 m typical; 9 of the 106 were over 15 m off |
+
+Tested on a PC with the app's matching steps, starting from a simulated GPS error of about 10 m. The photos' GPS has errors of its own, which are included. The other 97 streets had no photo from another day to test with.
 
 </details>
 

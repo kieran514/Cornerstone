@@ -109,3 +109,31 @@ def test_coarse_submap_bev_shift_recovers_12m_offset():
     shift_xy, snr = fuse_maps.coarse_submap_bev_shift(src_pts, anc_nrm, anc_pts, anc_nrm, search_m=16.0)
     assert snr > 5.0
     assert np.linalg.norm(shift_xy - true_shift[:2]) < 1.0
+
+
+def test_repair_command_line_finds_a_recording_and_names_its_tiles(tmp_path, monkeypatch, capsys):
+    lat0, lon0, n = 52.5, -1.9, 16
+    ky, kx = 110574.0, 111320.0 * math.cos(math.radians(lat0))
+    looks = np.random.default_rng(1).normal(size=(n, 384)).astype(np.float32)
+    looks /= np.linalg.norm(looks, axis=1, keepdims=True)
+    true = np.c_[np.zeros(n), np.arange(n) * 8.0]
+    tok = s2.token(s2.cell(lat0, lon0, 16))
+    _synthetic_tile(tmp_path / f"{tok}.mly_x.cbin", lat0, lon0, true * 0.5 + [45, 20], np.zeros(n), np.zeros(n), looks)
+    np.savez(tmp_path / "p.npz", q=looks, ll=np.c_[lat0 + true[:, 1] / ky, lon0 + true[:, 0] / kx])
+    monkeypatch.setattr(sys, "argv", ["repair_tiles.py", "mly_x", str(tmp_path), str(tmp_path / "p.npz"), str(tmp_path / "out")])
+    assert R.main() == 0
+    made = list((tmp_path / "out").glob("*.mly_x_p.cbin"))
+    assert made and all(verify_cbin(p) for p in made)
+    assert "kept 16 of 16" in capsys.readouterr().out
+
+
+def test_a_tile_keeps_its_longest_run_without_a_height_jump(tmp_path):
+    lat0, lon0, n = 52.5, -1.9, 12
+    k = np.array([111320.0 * math.cos(math.radians(lat0)), 110574.0])
+    ups = [0.0] * 3 + [9.0] * 6 + [-9.0] * 3  # every height is within 10 m of the middle one, yet two neighbours are 18 m apart
+    view = lambda i: dict(xy=np.zeros(2), up=ups[i], look=np.ones(384, np.float32), yaw=0.0, R=np.eye(3), q=np.zeros((30, 32), np.uint8),
+                          X=np.random.default_rng(i).uniform(-5, 5, (30, 3)))
+    keep = [(i, np.array([0.0, i * 2.0, 0.0, 0.0]), 0.0, False) for i in range(n)]
+    made = R.write_repaired_tiles([view(i) for i in range(n)], keep, (lat0, lon0, k), "t", tmp_path)
+    for p in made:
+        assert np.abs(np.diff(R.load_cbin(p)["up"])).max(initial=0) <= 10.0

@@ -351,7 +351,8 @@ def fuse_target_to_anchor(
                     sp_shifted, sn, anc_pts, anc_nrm, anc_tree,
                     max_corr_dist=max_corr_dist, iters=12, huber_m=0.40,
                 )
-                if st_r.get("ok") and (not st.get("ok") or st_r["inliers"] > st["inliers"] * 1.15 or st_r["med_p2pl_cm"] < st.get("med_p2pl_cm", 999.0) * 0.85):
+                # A far shift must fit more of the walls, not only fit fewer of them more closely: similar house fronts repeat
+                if st_r.get("ok") and (not st.get("ok") or (st_r["inliers"] > st["inliers"] * 1.15 and st_r["med_p2pl_cm"] <= st.get("med_p2pl_cm", 999.0) * 1.1)):
                     T_m = T_r @ T_c
                     info_m = info_r
                     st = {**st_r, "center": st_r["center"] - np.array([shift_xy[0], shift_xy[1], 0.0])}

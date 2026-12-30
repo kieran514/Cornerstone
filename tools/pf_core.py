@@ -1,6 +1,6 @@
-"""Clean-room Apache-2.0 particle filter core for commercial OSM geo-grounding (`--stack commercial`).
+"""The particle filter that places a street on OpenStreetMap, for `--stack commercial` (Apache-2.0).
 
-Contains zero dependencies on non-commercial `maploc/` code or weights.
+This is the project's own filter from navpf3.py without the parts that load OrienterNet, so nothing here imports `maploc/`.
 """
 from __future__ import annotations
 
