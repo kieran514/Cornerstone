@@ -3,9 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Cornerstone iOS — Interactive App Preview</title>
+<title>Cornerstone: iPhone App Preview</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
   :root {
     /* Exact SwiftUI palette from ios/Sources/CornerstoneLive/App.swift & Play.swift */
@@ -40,11 +39,12 @@
     max-width: 1180px; margin: 0 auto; padding: 24px;
     display: grid; grid-template-columns: 410px 1fr; gap: 32px; align-items: start;
   }
-  @media (max-width: 920px) { .stage { grid-template-columns: 1fr; justify-items: center; } }
+  @media (max-width: 920px) { .stage { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+  @media (max-width: 440px) { .stage { padding: 16px 10px; } .topbar { padding: 12px 14px; } }
 
   /* Realistic iPhone 16 Pro Shell */
   .iphone {
-    width: 390px; height: 812px; border-radius: 52px; padding: 11px;
+    width: 390px; max-width: 100%; height: 812px; border-radius: 52px; padding: 11px;
     background: linear-gradient(145deg, #2d333b, #14171c);
     box-shadow: 0 32px 80px rgba(0,0,0,0.7), inset 0 0 0 2px rgba(255,255,255,0.12);
     position: relative;
@@ -86,6 +86,7 @@
     display: flex; align-items: center; gap: 8px; color: var(--stone);
     font-size: 17px; font-weight: 800; text-shadow: 0 2px 8px rgba(0,0,0,0.6);
   }
+  .osm-credit { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 99px; background: rgba(18,54,47,0.82); font-size: 10.5px; font-weight: 600; color: var(--stone); text-decoration: none; }
   .side-btns { display: flex; flex-direction: column; gap: 10px; }
   .side-btn {
     width: 46px; height: 46px; border-radius: 15px; border: none;
@@ -101,7 +102,7 @@
   }
   .tagline { font-size: 30px; font-weight: 900; line-height: 1.08; letter-spacing: -0.02em; }
   .figures { display: flex; gap: 24px; }
-  .fig .v { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .fig .v { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; }
   .fig .l { font-size: 12px; opacity: 0.85; font-weight: 600; }
   .goals { display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 600; }
   .goal { display: flex; align-items: center; gap: 9px; }
@@ -266,10 +267,10 @@
 
 <div class="topbar">
   <div style="display:flex; align-items:center; gap:12px;">
-    <a class="back" href="./index.html">← Back to Web Explorer</a>
-    <span style="font-size:14px; font-weight:700;">Cornerstone iOS — Live Interactive Simulator</span>
+    <a class="back" href="./index.html">← Back to the Map</a>
+    <span style="font-size:14px; font-weight:700;">Cornerstone iPhone App Preview</span>
   </div>
-  <span style="font-size:12px; color:#94a3b8; font-family:var(--mono);">Faithful 1:1 preview of Play.swift + App.swift + CairnView.swift</span>
+  <span style="font-size:12px; color:#94a3b8; font-family:var(--mono);">A mock-up to click through. Numbers on the phone are examples.</span>
 </div>
 
 <div class="stage">
@@ -284,6 +285,7 @@
         <div id="home-map"></div>
         <div class="home-grad"></div>
         <div class="home-top">
+          <div>
           <div class="brand-row">
             <svg width="24" height="29" viewBox="200 156 624 756">
               <polygon points="512,168 512,520 319,640" fill="#f6f1e4"/>
@@ -293,6 +295,8 @@
             </svg>
             <span>Cornerstone</span>
           </div>
+          <a class="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+          </div>
           <div class="side-btns">
             <button class="side-btn" title="Where to?" onclick="openSheet('search')">🔍</button>
             <button class="side-btn" title="World & Pioneers" onclick="openSheet('world')">🌐</button>
@@ -300,16 +304,16 @@
           </div>
         </div>
         <div class="home-bottom">
-          <div class="tagline" id="home-tagline">Light up the streets you walk</div>
+          <div class="tagline" id="home-tagline">Walk your city. Light it up.</div>
           <div class="figures">
-            <div class="fig"><div class="v" id="cnt-squares">14</div><div class="l">Squares</div></div>
+            <div class="fig"><div class="v" id="cnt-squares">14</div><div class="l">Squares lit</div></div>
             <div class="fig"><div class="v" id="cnt-keys">3</div><div class="l">Keystones</div></div>
-            <div class="fig"><div class="v" id="cnt-cairns">2</div><div class="l">3D Cairns</div></div>
+            <div class="fig"><div class="v" id="cnt-cairns">2</div><div class="l">Cairns</div></div>
           </div>
           <div class="goals">
             <div class="goal done" id="goal-1"><span class="chk">☑</span> Light a new square</div>
             <div class="goal" id="goal-2"><span class="chk">☐</span> Walk 300 m</div>
-            <div class="goal" id="goal-3"><span class="chk">☐</span> Claim a golden keystone</div>
+            <div class="goal" id="goal-3"><span class="chk">☐</span> Find a keystone</div>
           </div>
           <button class="solid-btn" onclick="startWalk(null)">Walk</button>
         </div>
@@ -327,8 +331,8 @@
             </div>
           </div>
           <div class="walk-line">
-            <div class="big" id="walk-title">Locked · ±6 cm</div>
-            <div class="sub" id="walk-sub">GPS off by 6.4 m (map-relative · ~20–50 cm OSM)</div>
+            <div class="big" id="walk-title">Locked on</div>
+            <div class="sub" id="walk-sub">GPS is off by 6.4 m</div>
           </div>
           <div class="dest-pill" id="walk-dest-pill" style="display:none;">
             <span style="color:var(--brick)">↱</span>
@@ -342,7 +346,7 @@
         </div>
 
         <!-- Press & Hold Golden Keystone -->
-        <div class="keystone-target" id="keystone-btn" title="Press & hold 1s to claim">
+        <div class="keystone-target" id="keystone-btn" title="Press and hold to claim">
           <svg class="ring-svg" viewBox="0 0 112 112">
             <circle cx="56" cy="56" r="48" fill="none" stroke="rgba(246,241,228,0.5)" stroke-width="3"/>
             <circle id="ring-prog" cx="56" cy="56" r="48" fill="none" stroke="#f4c35a" stroke-width="7" stroke-linecap="round" stroke-dasharray="301.6" stroke-dashoffset="301.6"/>
@@ -359,7 +363,7 @@
             <rect x="22" y="36" width="32" height="14" rx="7" fill="#d99b66" stroke="#12362f" stroke-width="1"/>
             <rect x="26" y="24" width="24" height="13" rx="6" fill="#f4c35a" stroke="#12362f" stroke-width="1"/>
           </svg>
-          <div style="font-size:10px; font-weight:800; color:var(--gold); background:rgba(18,54,47,0.88); padding:2px 7px; border-radius:99px; margin-top:-4px;">Anchored · ±5 cm</div>
+          <div style="font-size:10px; font-weight:800; color:var(--gold); background:rgba(18,54,47,0.88); padding:2px 7px; border-radius:99px; margin-top:-4px;">Anchored</div>
         </div>
 
         <div class="walk-bottom">
@@ -375,7 +379,7 @@
           </div>
           <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-end;">
             <button class="pill" id="btn-place-cairn" style="font-size:13px; height:38px; padding:0 14px; border:1px solid var(--gold); color:var(--gold);" onclick="placeStreetCairn()">🪨 Place Cairn</button>
-            <button class="pill" style="font-size:11.5px; height:32px; padding:0 11px; opacity:.9;" id="btn-toggle-mapped" onclick="toggleMappedState()">Simulate Unmapped Street</button>
+            <button class="pill" style="font-size:11.5px; height:32px; padding:0 11px; opacity:.9;" id="btn-toggle-mapped" onclick="nextStreet()">Try an Unmapped Street</button>
             <button class="solid-btn" id="btn-ask-street" style="display:none; height:44px; font-size:14px; padding:0 16px;" onclick="askForStreet()">Ask for this street</button>
           </div>
         </div>
@@ -388,14 +392,14 @@
           <div class="figures" style="margin-top:12px;">
             <div class="fig"><div class="v" style="font-size:22px" id="done-dist">420 m</div><div class="l">Walk</div></div>
             <div class="fig"><div class="v" style="font-size:22px" id="done-keys">1</div><div class="l">Keystones</div></div>
-            <div class="fig"><div class="v" style="font-size:22px">6.4 m</div><div class="l">GPS off by</div></div>
+            <div class="fig"><div class="v" style="font-size:22px">6.4 m</div><div class="l">Biggest GPS miss</div></div>
           </div>
           <div style="display:flex; align-items:center; gap:8px; margin-top:14px; font-weight:800; font-size:14px;">
-            <span style="color:var(--brick)">▲</span> Cornerstone <span style="opacity:.6; font-weight:500; font-size:11.5px; margin-left:auto;">Zero map · Zero address</span>
+            <span style="color:var(--brick)">▲</span> Cornerstone <span style="opacity:.6; font-weight:500; font-size:11.5px; margin-left:auto;">No map, no address</span>
           </div>
         </div>
         <div style="display:flex; gap:12px; width:100%; justify-content:center;">
-          <button class="solid-btn secondary" onclick="alert('Exports 3x privacy-safe PNG card (zero map, zero street names)!')">Share</button>
+          <button class="solid-btn secondary" onclick="alert('In the app, this shares the picture. It shows no map and no street names.')">Share</button>
           <button class="solid-btn" onclick="showView('home')">Done</button>
         </div>
       </div>
@@ -405,18 +409,18 @@
         <div class="walk-cam" id="classic-cam" style="opacity:0.88;"></div>
         <div style="position:relative; z-index:20; padding:56px 16px 0; display:flex; justify-content:space-between; align-items:center;">
           <button class="pill" onclick="showView('home')">Stop</button>
-          <div class="pill" style="background:rgba(18,54,47,0.92); font-family:var(--mono); font-size:12px;">5-Frame ARKit Rig · 0.6s</div>
+          <div class="pill" style="background:rgba(18,54,47,0.92); font-family:var(--mono); font-size:12px;">Technical View</div>
         </div>
         <div style="position:relative; z-index:20; margin:auto 16px 28px; background:rgba(18,54,47,0.94); border-radius:22px; padding:16px; border:1px solid rgba(246,241,228,0.16);">
           <div style="display:flex; justify-content:space-between; align-items:baseline;">
-            <span style="font-size:28px; font-weight:900; font-family:var(--mono); color:var(--gold);">±4 cm</span>
-            <span style="font-size:12px; font-weight:700; color:#34d399;">VPS LOCKED (46 inliers)</span>
+            <span style="font-size:28px; font-weight:900; font-family:var(--mono); color:var(--gold);">±9 cm</span>
+            <span style="font-size:12px; font-weight:700; color:#34d399;">Locked on</span>
           </div>
-          <div style="font-size:12px; color:var(--lichen); margin-top:4px;">Map-relative precision (~20–50 cm OSM offset) · On-device CoreML ANE</div>
+          <div style="font-size:12px; color:var(--lichen); margin-top:4px;">An example reading, worked out on the phone itself</div>
           <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:12px; font-family:var(--mono); font-size:11.5px;">
-            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">CELL</div>4870a4abd</div>
-            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">GPS DRIFT</div>6.4 m</div>
-            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">LOW-LIGHT</div>AUTO</div>
+            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">Square</div>4870a4abd</div>
+            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">GPS off by</div>6.4 m</div>
+            <div style="background:rgba(0,0,0,0.28); padding:8px; border-radius:10px;"><div style="opacity:.7">Light</div>Day</div>
           </div>
         </div>
       </div>
@@ -426,7 +430,7 @@
         <!-- Search Sheet -->
         <div class="sheet" id="sheet-search" style="display:none;">
           <div class="grabber"></div>
-          <div class="sheet-head"><h2>Walk to destination</h2><button class="done-link" onclick="closeSheet()">Done</button></div>
+          <div class="sheet-head"><h2>Walk to a Place</h2><button class="done-link" onclick="closeSheet()">Done</button></div>
           <input class="search-input" id="dest-query" placeholder="Where to? (station, street, cafe…)" oninput="filterPlaces()" />
           <div id="places-list"></div>
         </div>
@@ -439,14 +443,14 @@
             <div class="fig"><div class="v" id="w-squares">14</div><div class="l">Squares</div></div>
             <div class="fig"><div class="v">2.4 km</div><div class="l">Walk</div></div>
             <div class="fig"><div class="v" id="w-keys">3</div><div class="l">Keystones</div></div>
-            <div class="fig"><div class="v">8.2 m</div><div class="l">Worst GPS drift</div></div>
+            <div class="fig"><div class="v">8.2 m</div><div class="l">Biggest GPS miss</div></div>
           </div>
           <hr style="border:none; border-top:1px solid rgba(18,54,47,0.14); margin:14px 0;" />
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
             <h3 style="font-size:19px; font-weight:900;">Map Pioneers</h3>
-            <span style="font-size:12px; font-weight:700; opacity:.65;" id="w-live-cells">79 live cells</span>
+            <span style="font-size:12px; font-weight:700; opacity:.65;" id="w-live-cells"></span>
           </div>
-          <p style="font-size:12px; opacity:.72; margin-bottom:12px;">Ranked strictly by PR-verified, merged .cbin tiles processed by the contributor (raw recordings do not count).</p>
+          <p style="font-size:12px; opacity:.72; margin-bottom:12px;">Ranked by merged map squares. Recordings that were not turned into tiles do not count.</p>
           <div id="w-pioneers"></div>
         </div>
 
@@ -466,17 +470,29 @@
           </div>
           <hr style="border:none; border-top:1px solid rgba(18,54,47,0.14); margin:12px 0;" />
           <label style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-weight:700; cursor:pointer;">
-            <span>Share anonymous street counts</span>
-            <input type="checkbox" checked />
+            <span>Help fix what fails?</span>
+            <input type="checkbox" />
           </label>
-          <p style="font-size:12.5px; opacity:.78; margin-bottom:12px;">Counts matched photos per mapped square only. Zero photos, zero route, zero ID.</p>
+          <p style="font-size:12.5px; opacity:.78; margin-bottom:12px;">Off until you say yes. After a walk, it sends anonymous counts: which mapped squares matched or failed, how fast, in light or dark, what went wrong, the day, your iPhone model and the app version. Never photos, never your route, no ID.</p>
           <details style="margin-bottom:16px;">
-            <summary style="font-size:13px; font-weight:800; color:var(--brick-dark); cursor:pointer;">See last report verbatim</summary>
-            <pre style="margin-top:8px; background:var(--bottle); color:var(--stone); padding:10px; border-radius:10px; font-size:11px; overflow-x:auto;">{"day":"2026-12-29","cells":{"4870a4abd":{"hits":18,"ms":410}}}</pre>
+            <summary style="font-size:13px; font-weight:800; color:var(--brick-dark); cursor:pointer;">See exactly what is sent (example)</summary>
+            <pre style="margin-top:8px; background:var(--bottle); color:var(--stone); padding:10px; border-radius:10px; font-size:11px; overflow-x:auto;">[{
+  "app": "1.0",
+  "cells": [{
+    "asked": 20, "cell": "4870a4abd",
+    "first": 2, "light": "day",
+    "map": "…", "ms": 410,
+    "sure": 18, "unsure": 1
+  }],
+  "day": "2026-12-29",
+  "fails": {},
+  "phone": "iPhone16,1",
+  "v": 1
+}]</pre>
           </details>
           <hr style="border:none; border-top:1px solid rgba(18,54,47,0.14); margin:12px 0;" />
           <button onclick="openSheet('dev')" style="width:100%; padding:13px; border-radius:14px; border:none; background:rgba(18,54,47,0.1); color:var(--brick-dark); font-size:15px; font-weight:800; cursor:pointer; text-align:left;">
-            🛠️ Developer mode (map &amp; test) →
+            🛠️ Developer mode →
           </button>
         </div>
 
@@ -484,12 +500,12 @@
         <div class="sheet sheet-dark" id="sheet-dev" style="display:none;">
           <div class="grabber"></div>
           <div class="sheet-head"><h2>Developer mode</h2><button class="done-link" onclick="closeSheet()">Close</button></div>
-          <p style="font-size:13px; color:var(--lichen); margin-bottom:14px;">On-device CoreML S2 CDN · <code>tiles.kieransaunders.com</code></p>
+          <p style="font-size:13px; color:var(--lichen); margin-bottom:14px;">Map tiles come from <code>tiles.kieransaunders.com</code></p>
           <button onclick="closeSheet(); showView('classic')" style="width:100%; height:48px; border-radius:14px; border:none; background:var(--stone); color:var(--bottle); font-size:16px; font-weight:800; cursor:pointer; margin-bottom:10px;">
-            Start Technical View (±4 cm HUD)
+            Start Technical View
           </button>
-          <button onclick="alert('Records 10 Hz video + ARKit VIO + GPS to send to your PC or Google Colab!')" style="width:100%; height:46px; border-radius:14px; border:1px solid rgba(246,241,228,0.35); background:transparent; color:var(--stone); font-size:15px; font-weight:700; cursor:pointer;">
-            ⏺ Record a street (for Colab / PC mapping)
+          <button onclick="alert('In the app, this records video, motion and GPS on your iPhone, for you to map on your own PC or in Google Colab.')" style="width:100%; height:46px; border-radius:14px; border:1px solid rgba(246,241,228,0.35); background:transparent; color:var(--stone); font-size:15px; font-weight:700; cursor:pointer;">
+            ⏺ Record a street
           </button>
         </div>
       </div>
@@ -501,47 +517,48 @@
   <!-- RIGHT: INTERACTIVE WALKTHROUGH CONTROLS -->
   <div class="guide">
     <div>
-      <h1>Try the real iOS app flow right here</h1>
+      <h1>Try the iPhone App Here</h1>
       <p style="margin-top:6px;">
-        Every screen, colour, and transition in this simulator mirrors <code>ios/Sources/CornerstoneLive/Play.swift</code> and <code>App.swift</code> — using your real 79-cell Birmingham coverage data and real public Mapillary street view.
+        Click through the main screens. The map squares and the leaderboard are real. The walk, its numbers and the places are examples.
       </p>
+      <p style="margin-top:6px; font-size:12.5px;" id="photo-credit"></p>
     </div>
 
     <div>
-      <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#94a3b8; margin-bottom:8px;">Jump Directly to Any Screen</div>
+      <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#94a3b8; margin-bottom:8px;">Jump to a Screen</div>
       <div class="quick-jumps">
-        <button class="qbtn active" id="jump-home" onclick="closeSheet(); showView('home')">1. Home Globe</button>
+        <button class="qbtn active" id="jump-home" onclick="closeSheet(); showView('home')">1. Home</button>
         <button class="qbtn" id="jump-search" onclick="showView('home'); openSheet('search')">2. Where to?</button>
-        <button class="qbtn" id="jump-world" onclick="showView('home'); openSheet('world')">3. Pioneers Board</button>
-        <button class="qbtn" id="jump-walk" onclick="closeSheet(); startWalk({name:'Birmingham High Street'})">4. AR Walk &amp; 3D Cairn</button>
+        <button class="qbtn" id="jump-world" onclick="showView('home'); openSheet('world')">3. Map Pioneers</button>
+        <button class="qbtn" id="jump-walk" onclick="closeSheet(); startWalk({name:'Birmingham High Street'})">4. Walk and Cairn</button>
         <button class="qbtn" id="jump-done" onclick="closeSheet(); finishWalk()">5. Share Card</button>
-        <button class="qbtn" id="jump-classic" onclick="closeSheet(); showView('classic')">6. Dev ±4 cm HUD</button>
+        <button class="qbtn" id="jump-classic" onclick="closeSheet(); showView('classic')">6. Technical View</button>
       </div>
     </div>
 
     <div class="check-list">
       <div class="check-item">
-        <strong>Try pressing &amp; holding the Golden Keystone on WalkScreen</strong>
-        In the real app, holding your camera steady on a mapped building feature fills the gold ring (1.1 s) and claims the Keystone + lights the S2 square gold.
+        <strong>Hold the golden keystone during a walk</strong>
+        In the app, you hold your camera on a mapped spot until the gold ring fills. That claims the keystone and turns the square gold.
       </div>
       <div class="check-item">
-        <strong>Try "Simulate Unmapped Street" during a walk</strong>
-        Watch the street smoothly fade to greyscale in 1.8 s and surface the <em>Not mapped</em> / <em>Ask for this street</em> prompt cleanly — no waiting or hanging.
+        <strong>Tap "Try an Unmapped Street"</strong>
+        The street turns grey and the app switches to OSM Compass, which corrects your GPS and heading using OpenStreetMap. In replays on a PC with simulated city GPS error, typical error was 3.7 m and 3°. Tap again to see what happens when that isn't available either.
       </div>
       <div class="check-item">
-        <strong>Try "Where to?" search &amp; "Settings → Language"</strong>
-        Test Apple Maps walking directions integration, 21-language switching (including Arabic RTL layout), and the verbatim anonymous telemetry inspector.
+        <strong>How close is it on a mapped street?</strong>
+        Typical error is 9 cm in clear weather, 16 cm in rain, 26 cm in snow and 70 cm at night, when 29% of photos couldn't be placed. Measured on the Boreas driving dataset, not on a phone.
       </div>
       <div class="check-item">
-        <strong>Ready for your real iPhone</strong>
-        All 12 Swift files + 4 CoreML models + 21 localisations are already verified (<code>SWIFT_PARSE_OK</code>, 70/70 tests) inside <code>out/Cornerstone-Xcode-WithModels.zip</code>.
+        <strong>Search and languages</strong>
+        This preview has four example places and five languages. The app searches with Apple Maps and has 21 languages, including Arabic from right to left.
       </div>
     </div>
   </div>
 </div>
 
+<script src="./live-map.js"></script>
 <script>
-let DATA = null;
 let state = { squares: 14, keys: 3, stones: 5, walkKeys: 0, walkSquares: 1, dest: null, mapped: true };
 
 const PLACES = [
@@ -552,11 +569,11 @@ const PLACES = [
 ];
 
 const LANGS = {
-  en: { tag: "Light up the streets you walk", dir: "ltr" },
-  es: { tag: "Ilumina las calles que caminas", dir: "ltr" },
-  fr: { tag: "Illuminez les rues que vous parcourez", dir: "ltr" },
-  ja: { tag: "歩く街に色を灯そう", dir: "ltr" },
-  ar: { tag: "أضئ الشوارع التي تمشي فيها", dir: "rtl" },
+  en: { tag: "Walk your city. Light it up.", dir: "ltr" },
+  es: { tag: "Recorre tu ciudad. Ilumínala.", dir: "ltr" },
+  fr: { tag: "Parcourez votre ville. Illuminez-la.", dir: "ltr" },
+  ja: { tag: "街を歩こう。明かりをともそう。", dir: "ltr" },
+  ar: { tag: "امشِ في مدينتك. أضئها.", dir: "rtl" },
 };
 
 function setLang(code) {
@@ -600,16 +617,10 @@ function startWalk(dest) {
   state.dest = dest;
   state.walkKeys = 0;
   state.walkSquares = 2;
-  state.mapped = true;
   document.getElementById("walk-keys").textContent = "0";
   document.getElementById("walk-squares").textContent = "2";
-  document.getElementById("keystone-btn").style.display = "grid";
-  document.getElementById("walk-cam").classList.remove("unmapped");
   document.getElementById("ar-arrows").style.display = "flex";
-  document.getElementById("btn-ask-street").style.display = "none";
-  document.getElementById("btn-toggle-mapped").textContent = "Simulate Unmapped Street";
-  document.getElementById("walk-title").textContent = "Locked · ±6 cm";
-  document.getElementById("walk-sub").textContent = "GPS off by 6.4 m (map-relative · ~20–50 cm OSM)";
+  setStreet(0);
   if (dest) {
     document.getElementById("walk-dest-pill").style.display = "inline-flex";
     document.getElementById("walk-dest-name").textContent = dest.name;
@@ -624,43 +635,42 @@ function clearDest() {
   document.getElementById("walk-dest-pill").style.display = "none";
 }
 
-function toggleMappedState() {
-  state.mapped = !state.mapped;
-  const cam = document.getElementById("walk-cam");
-  if (!state.mapped) {
-    cam.classList.add("unmapped");
-    document.getElementById("walk-title").textContent = "Not mapped yet";
-    document.getElementById("walk-sub").textContent = "No S2 tiles here — map it in Colab!";
-    document.getElementById("keystone-btn").style.display = "none";
-    document.getElementById("btn-ask-street").style.display = "inline-flex";
-    document.getElementById("btn-ask-street").textContent = "Ask for this street";
-    document.getElementById("btn-toggle-mapped").textContent = "Back to Mapped Street";
-  } else {
-    cam.classList.remove("unmapped");
-    document.getElementById("walk-title").textContent = "Locked · ±6 cm";
-    document.getElementById("walk-sub").textContent = "GPS off by 6.4 m (map-relative · ~20–50 cm OSM)";
-    document.getElementById("keystone-btn").style.display = "grid";
-    document.getElementById("btn-ask-street").style.display = "none";
-    document.getElementById("btn-toggle-mapped").textContent = "Simulate Unmapped Street";
-  }
+// What the app shows on a mapped street, on one that isn't mapped, and on one where OSM Compass can't help either
+const STREETS = [
+  { title: "Locked on", sub: "GPS is off by 6.4 m", next: "Try an Unmapped Street" },
+  { title: "OSM Compass", sub: "±4 m · unmapped street", next: "Try Without OSM Compass" },
+  { title: "Not mapped yet", sub: "Walking still lights squares.", next: "Back to a Mapped Street" },
+];
+function setStreet(n) {
+  const s = STREETS[n], el = id => document.getElementById(id);
+  state.street = n; state.mapped = n === 0;
+  el("walk-cam").classList.toggle("unmapped", !state.mapped);
+  el("walk-title").textContent = s.title;
+  el("walk-sub").textContent = s.sub;
+  el("keystone-btn").style.display = state.mapped ? "grid" : "none";
+  el("btn-place-cairn").style.display = state.mapped ? "inline-flex" : "none";
+  if (!state.mapped) el("street-cairn").style.display = "none";
+  el("btn-ask-street").style.display = n === 2 ? "inline-flex" : "none";
+  el("btn-ask-street").textContent = "Ask for this street";
+  el("btn-toggle-mapped").textContent = s.next;
 }
+function nextStreet() { setStreet((state.street + 1) % STREETS.length); }
 
 function askForStreet() {
-  document.getElementById("btn-ask-street").textContent = "Requested ✓";
+  document.getElementById("btn-ask-street").textContent = "Asked. Thank you.";
 }
 
 function placeStreetCairn() {
   if (!state.mapped) return;
   document.getElementById("street-cairn").style.display = "block";
-  document.getElementById("walk-title").textContent = "Cairn anchored to street! 🪨";
-  document.getElementById("walk-sub").textContent = "Saved to S2 cell 4870a4abd · persists on revisit";
+  document.getElementById("walk-title").textContent = "Cairn anchored to street!";
+  document.getElementById("walk-sub").textContent = "It will be here when you come back";
   document.getElementById("btn-place-cairn").textContent = "🪨 Cairn Placed ✓";
   state.cairns = (state.cairns || 2) + 1;
   document.getElementById("cnt-cairns").textContent = state.cairns;
-  if (window._homeMap && DATA && DATA.cells.length) {
-    const c = DATA.cells.find(x => x.token === "4870a4abd") || DATA.cells[0];
-    L.circleMarker(c.center, { radius: 8, color: "#f4c35a", weight: 2.5, fillColor: "#ee6a3a", fillOpacity: 1 })
-      .bindTooltip("3D Street Cairn (persisted)").addTo(window._homeMap);
+  if (window._homeMap) {
+    L.circleMarker(s2Corners("4870a4abd")[0], { radius: 8, color: "#f4c35a", weight: 2.5, fillColor: "#ee6a3a", fillOpacity: 1 })
+      .bindTooltip("Your cairn").addTo(window._homeMap);
   }
 }
 
@@ -693,7 +703,7 @@ function startHold(e) {
       holdVal = 0; prog.style.strokeDashoffset = CIRC;
       state.walkKeys += 1;
       document.getElementById("walk-keys").textContent = state.walkKeys;
-      document.getElementById("walk-title").textContent = "Keystone claimed! ◆";
+      document.getElementById("walk-title").textContent = "Keystone found";
       document.getElementById("walk-sub").textContent = "Square turned gold";
       document.getElementById("goal-3").classList.add("done");
       document.getElementById("goal-3").querySelector(".chk").textContent = "☑";
@@ -716,7 +726,7 @@ function drawShareCard() {
   ctx.clearRect(0, 0, c.width, c.height);
   const pts = [[0,3],[1,3],[1,2],[2,2],[3,2],[3,1],[4,1],[5,1],[5,0]];
   pts.forEach(([x, y], i) => {
-    ctx.fillStyle = i < Math.max(2, state.walkKeys + 2) ? "#f4c35a" : "#ee6a3a";
+    ctx.fillStyle = i < state.walkKeys ? "#f4c35a" : "#ee6a3a";
     ctx.beginPath();
     ctx.roundRect(38 + x * 38, 22 + y * 38, 32, 32, 7);
     ctx.fill();
@@ -780,38 +790,45 @@ function dropStone() {
   }
 }
 
-const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);  // names come from other people
-// Load real public data from explorer_data.json
-fetch("./data/explorer_data.json").then(r => r.json()).then(d => {
-  DATA = d;
-  document.getElementById("w-live-cells").textContent = `${d.summary.cells} live cells`;
-  document.getElementById("w-pioneers").innerHTML = d.pioneers.map((p, i) => `
+const saved = getJson("./data/explorer_data.json", 30), live = loadLive();
+saved.catch(() => {}); live.catch(() => {});  // each section below says what it could not show
+const squares = live.catch(e => { console.error(e); return saved.then(readSaved); });
+
+section(async () => {
+  const map = await squares, isLive = !!(await live.catch(() => null));
+  document.getElementById("w-live-cells").textContent = `${map.cells.length.toLocaleString()} squares${isLive ? "" : " (older copy)"}`;
+  if (!map.pioneers) throw new Error("no leaderboard");
+  document.getElementById("w-pioneers").innerHTML = map.pioneers.map((p, i) => `
     <div class="pioneer-card">
-      <div><strong style="color:${i===0 ? 'var(--brick-dark)' : 'inherit'}">#${i+1}</strong> &nbsp;<strong>${esc(p.handle)}</strong></div>
-      <span style="font-size:12.5px; font-family:var(--mono); opacity:.8;">${Number(p.cells)} cells · ~${p.km.toFixed(1)} km</span>
+      <strong style="overflow-wrap:anywhere;">${i + 1}. ${esc(p.handle)}</strong>
+      <span style="font-size:12.5px; font-family:var(--mono); opacity:.8; white-space:nowrap;">${p.cells === null ? "—" : p.cells.toLocaleString()} squares</span>
     </div>
   `).join("");
+}, () => { document.getElementById("w-pioneers").textContent = "The leaderboard did not load. Please try again later."; });
 
-  // Set real public Birmingham street photo for WalkScreen & Classic Dev View
-  const bham = d.proofs[0].query_img;
-  document.getElementById("walk-cam").style.backgroundImage = `url(${bham})`;
-  document.getElementById("classic-cam").style.backgroundImage = `url(${bham})`;
+// A real street photo behind the walk screens; without it they stay plain
+section(async () => {
+  const photo = (await saved).proofs[0];
+  for (const id of ["walk-cam", "classic-cam"]) document.getElementById(id).style.backgroundImage = `url(${photo.query_img})`;
+  document.getElementById("photo-credit").textContent = photo.license.replace("Photos:", "Street photo:");
+});
 
-  // Render real 79 S2 cells on Home Globe map
-  const map = L.map("home-map", { zoomControl: false, attributionControl: false });
+section(async () => {
+  const [L, home] = await Promise.all([loadLeaflet(), squares.catch(() => ({ cells: [] }))]);
+  const map = L.map("home-map", { zoomControl: false, attributionControl: false, preferCanvas: true });  // OpenStreetMap is credited under the app's name
   window._homeMap = map;
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(map);
   const grp = L.featureGroup().addTo(map);
-  d.cells.forEach((cell, idx) => {
-    const gold = idx % 5 === 0;
-    L.polygon(cell.poly, {
-      color: gold ? "#f4c35a" : "#ee6a3a",
-      weight: 1.6,
-      fillColor: gold ? "#f4c35a" : "#ee6a3a",
-      fillOpacity: 0.42
-    }).addTo(grp);
+  home.cells.forEach(cell => {
+    const corners = s2Corners(cell.token);
+    if (corners) L.polygon(corners, { color: "#ee6a3a", weight: 1.6, fillColor: "#ee6a3a", fillOpacity: 0.42 }).addTo(grp);
   });
-  if (grp.getBounds().isValid()) map.fitBounds(grp.getBounds().pad(0.15));
+  map.fitBounds([[52.30, -1.99], [52.56, -1.75]]);  // Birmingham, in the part of the screen above the text
+}, () => {
+  const d = document.createElement("div");
+  d.style.cssText = "padding:240px 40px 0; text-align:center; font-size:14px; font-weight:600; color:var(--lichen);";
+  d.textContent = "The map did not load.";
+  document.getElementById("home-map").replaceChildren(d);
 });
 </script>
 </body>

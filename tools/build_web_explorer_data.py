@@ -1,10 +1,10 @@
 """Generate real, privacy-scrubbed public dataset for the Cornerstone Web Explorer (`web/index.html`).
 
 Extracts:
-  1. All live public S2 level-16 cell polygons, tile sizes, view & corner counts, and Pioneer attribution
-     from `out/mobile_cdn_public/` + `community_tiles/`.
+  1. The saved copy of the coverage map, shown only when the live index.json can't be loaded: every S2 cell with its
+     tile sizes, view & corner counts, and Pioneer attribution, from `out/mobile_cdn_public/` + `community_tiles/`.
   2. Real decoded 3D corner clouds & camera frustums from public Mapillary `.cbin` tiles (0 photos stored).
-  3. Real ALIKED + LightGlue verified correspondence pairs across 3 public scenarios:
+  3. Real ALIKED + LightGlue matches between two photos (not photo to tile) in 3 public scenarios:
        - Birmingham Public Street (Mapillary Day, CC BY-SA 4.0)
        - Toronto Boreas Snow vs. Clear Day (Cross-Season)
        - Toronto Boreas Night vs. Clear Day (Cross-Illumination)
@@ -16,7 +16,6 @@ from __future__ import annotations
 import base64
 import io
 import json
-import math
 import struct
 import sys
 from pathlib import Path
@@ -27,7 +26,6 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
-from vps import s2
 from build_contributors import _tag_to_handle, KM_PER_CELL
 
 HEADER_FMT = "<4s5I6dfI"
@@ -58,15 +56,6 @@ def _parse_cbin(path: Path) -> dict:
         "counts": counts,
         "xyz": xyz,
     }
-
-
-def _s2_polygon(tok: str) -> tuple[list[list[float]], list[float]]:
-    cid = s2.number(tok)
-    pts = s2.corners(cid)
-    corners = [[round(lat, 6), round(lon, 6)] for lat, lon in pts]
-    c_lat = sum(p[0] for p in pts) / len(pts)
-    c_lon = sum(p[1] for p in pts) / len(pts)
-    return corners, [round(c_lat, 6), round(c_lon, 6)]
 
 
 def _img_to_b64_jpeg(img_bgr: np.ndarray, width: int = 480, quality: int = 76) -> str:
@@ -253,7 +242,6 @@ def main() -> None:
                 "points": 0,
                 "bytes": 0,
                 "pioneers": set(),
-                "has_cloud": False,
             },
         )
         c["files"].append(fname)
@@ -261,8 +249,6 @@ def main() -> None:
         c["points"] += info["n_pts"]
         c["bytes"] += info["bytes"]
         c["pioneers"].add(handle)
-        if fname in ("4870a4abd.mly_r42.cbin", "4870a4ab9.mly_r42.cbin"):
-            c["has_cloud"] = True
 
         p_rec = pioneer_acc.setdefault(
             handle, {"handle": handle, "cells": set(), "tiles": 0, "views": 0, "points": 0}
@@ -278,18 +264,14 @@ def main() -> None:
 
     cells_out = []
     for tok, c in sorted(cells_map.items()):
-        poly, center = _s2_polygon(tok)
         cells_out.append(
             {
                 "token": tok,
-                "center": center,
-                "poly": poly,
                 "files": c["files"],
                 "views": c["views"],
                 "points": c["points"],
                 "kb": round(c["bytes"] / 1024.0, 1),
                 "pioneers": sorted(c["pioneers"]),
-                "has_cloud": c["has_cloud"],
             }
         )
 
@@ -342,7 +324,7 @@ def main() -> None:
     cloud_out = {
         "tile": cloud_path.name,
         "cell": "4870a4abd",
-        "source": "Mapillary public street (adam2, CC BY-SA 4.0) — 0 photos stored",
+        "source": "Made from street photos by adam2 on Mapillary (CC BY-SA 4.0). The photos are not in the file.",
         "total_views": parsed["n_views"],
         "total_points": parsed["n_pts"],
         "displayed_points": len(pts_sub),
@@ -363,45 +345,45 @@ def main() -> None:
         [
             {
                 "id": "birmingham_day",
-                "title": "Birmingham Public Street (Day)",
-                "subtitle": "Held-out street view matched to merged Mapillary .cbin tile 4870a4abd",
-                "badge": "DAY · LIVE CDN TILE",
+                "title": "Birmingham, Day",
+                "subtitle": "Two photos from the same drive, two frames apart.",
+                "badge": "Day",
                 "license": "Photos: adam2 via Mapillary (CC BY-SA 4.0)",
-                "query_label": "Query camera view",
-                "ref_label": "Mapped S2 cell keyframe",
+                "query_label": "First photo",
+                "ref_label": "Second photo, same drive",
                 "query_path": mly_photos[14],
                 "ref_path": mly_photos[16],
                 "low_light": False,
-                "measured_err_label": "±0.05–0.18 m map-relative (99.5% Found on 5-frame iPhone rig)",
-                "gps_note": "Urban GPS drifts 5–15 m; Cornerstone locks to sub-20 cm against 3D corners",
+                "measured_err_label": "Not measured for this pair.",
+                "gps_note": "The simplest case: the same street, moments apart, in the same light. It is not a test of positioning.",
             },
             {
                 "id": "boreas_snow",
-                "title": "Toronto Boreas (Heavy Snow → Clear Map)",
-                "subtitle": f"Cross-season localization ({snow_d:.1f} m viewpoint shift, winter snow vs summer map)",
-                "badge": "SNOW · 97.9% SURE",
+                "title": "Toronto, Snow to Clear",
+                "subtitle": f"A photo in snow and one in clear weather, taken {snow_d:.1f} m apart.",
+                "badge": "Snow",
                 "license": "Photos: Boreas Dataset (Univ. of Toronto)",
-                "query_label": "Winter snow query",
-                "ref_label": "Clear daytime map view",
+                "query_label": "In snow",
+                "ref_label": "In clear weather",
                 "query_path": snow_q,
                 "ref_path": snow_r,
                 "low_light": False,
-                "measured_err_label": "26 cm median error · 97.9% Sure · 0/96 wrong-street FPs",
-                "gps_note": "ALIKED + LightGlue locks onto building facades & rooflines above snowbanks",
+                "measured_err_label": "Not measured for this pair. Over the whole Boreas snow test, typical error was 26 cm.",
+                "gps_note": "Walls and rooflines still match when snow covers the ground.",
             },
             {
                 "id": "boreas_night",
-                "title": "Toronto Boreas (Pitch Night → Clear Map)",
-                "subtitle": f"Cross-illumination localization ({night_d:.1f} m shift) with auto ShadowLift + ALIKED",
-                "badge": "NIGHT · 0% WRONG-STREET FP",
+                "title": "Toronto, Night to Day",
+                "subtitle": f"A night photo and a daytime one, taken {night_d:.1f} m apart. The night photo was brightened before matching.",
+                "badge": "Night",
                 "license": "Photos: Boreas Dataset (Univ. of Toronto)",
-                "query_label": "Pitch-night query",
-                "ref_label": "Daytime map view",
+                "query_label": "At night",
+                "ref_label": "In daylight",
                 "query_path": night_q,
                 "ref_path": night_r,
                 "low_light": True,
-                "measured_err_label": "66 cm median (single-frame Boreas) · 83.3% Found w/ iPhone 5-frame ARKit rig",
-                "gps_note": "5-frame ARKit rig triples single-frame night recall without night remapping",
+                "measured_err_label": "Not measured for this pair. Over the whole Boreas night test, typical error was 70 cm, and 29% of photos couldn't be placed.",
+                "gps_note": "Some corners can still be matched in the dark, but night is the hardest case.",
             },
         ]
     )
