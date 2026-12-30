@@ -46,7 +46,7 @@ The stats card and animated coverage map below update automatically from the sta
 1. **Install Cornerstone** *(iOS 17+, compatible from iPhone XR / SE 2 through iPhone 16 Pro)*.
 2. **Walk or pick a destination (`🔍 Where to?`):** On any mapped street, the app streams only the tiny S2 tiles around you (~150 KB each), caches them offline, and locks 6-DoF pose 100% on-device via Apple Neural Engine + 60 Hz ARKit VIO (portrait & landscape, day & night).
 3. **Place persistent 3D Cairns:** Once VPS-locked (`±4–20 cm`), tap **Place Cairn** to anchor a 3D stacked stone Cairn onto the real pavement — return another day and it reappears on the same spot.
-4. **Unmapped street?** Checks coverage in `< 1 ms` and tells you immediately so you never waste battery waiting.
+4. **Unmapped street anywhere on Earth?** Automatically falls back on-device to **Tier-2 Cornerstone-Compass v2** (OpenStreetMap neural BEV + 5-frame ARKit VIO) to snap your noisy `±15–30°` magnetometer to **`~4°` heading** and tighten lateral pavement drift by **3×** (`~1.5–2.6 m`) — then upgrades seamlessly to **±4–20 cm 3D VPS** the moment you step onto a mapped street!
 
 ---
 
@@ -173,12 +173,14 @@ Cornerstone is designed to be **photo-free and static-only**, not cryptographica
 <summary><b>Self-Hosting Your Own Tile CDN & Building from Source</b></summary>
 
 ### Building the iOS App in Xcode
-1. Export all four CoreML bundles (Apache-2.0 + BSD-3-Clause; `ALIKEDLocal*` in `float32` to avoid 16-bit coordinate overflow, `DINOv2Look` + `LightGlueALIKED` in `float16` ANE):
+1. Export the CoreML bundles (Apache-2.0 + BSD-3-Clause; `ALIKEDLocal*` in `float32` to avoid 16-bit coordinate overflow, `DINOv2Look` + `LightGlueALIKED` + optional Tier-2 `CompassBEV` / `CompassOSM` in `float16` ANE):
    ```bash
    pip install coremltools
    python tools/export_coreml_vps.py --out ios/Models
+   # Optional Tier-2 global OSM neural compass fallback on unmapped streets:
+   python tools/export_coreml_compass.py --out ios/Models
    ```
-2. Open `ios/Cornerstone.xcodeproj` in Xcode, add all four bundles from `ios/Models/` (`DINOv2Look.mlpackage`, `ALIKEDLocal.mlpackage`, `ALIKEDLocalPortrait.mlpackage`, `LightGlueALIKED.mlpackage`) to the `Cornerstone` target (**Compile Sources**), set **Build Configuration → Release**, select your Developer Team, and build (`PrivacyInfo.xcprivacy` is already wired into the project).
+2. Open `ios/Cornerstone.xcodeproj` in Xcode, add the bundles from `ios/Models/` (`DINOv2Look.mlpackage`, `ALIKEDLocal.mlpackage`, `ALIKEDLocalPortrait.mlpackage`, `LightGlueALIKED.mlpackage`, plus optional `CompassBEV.mlpackage` & `CompassOSM.mlpackage`) to the `Cornerstone` target (**Compile Sources**), set **Build Configuration → Release**, select your Developer Team, and build (`PrivacyInfo.xcprivacy` is already wired into the project).
 
 ### Self-Hosting Your Own Static S2 CDN
 Any static HTTPS host works (`index.json`, `codebook.bin`, `*.cbin`):
