@@ -397,3 +397,4 @@ If you add tiles from any of them, add a row here.
 | `*.kv_1336213_g18.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
 | `*.kv_1336213_g29.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
 | `*.kv_1336213_g17.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.mly_cegra85a_g1.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `cegra85ado24yr`](https://www.mapillary.com/app/?pKey=1057314281464760) |
