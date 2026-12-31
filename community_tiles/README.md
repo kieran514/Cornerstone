@@ -400,3 +400,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_cegra85a_g1.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `cegra85ado24yr`](https://www.mapillary.com/app/?pKey=1057314281464760) |
 | `*.mly_skdcr21i_g1.cbin` | adam2 (Mapillary) | 07 February 2018 | [Mapillary `sKDcr21iq0nG5E`](https://www.mapillary.com/app/?pKey=2094899270688106) |
 | `*.mly_cegra85a_g2.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `cegra85ado24yr`](https://www.mapillary.com/app/?pKey=954599821980237) |
+| `*.mly_mopcu21w_g0.cbin` | adam2 (Mapillary) | 31 May 2018 | [Mapillary `mopcu21w33wsxp`](https://www.mapillary.com/app/?pKey=1411132252601444) |
