@@ -295,3 +295,4 @@ If you add tiles from any of them, add a row here.
 | `*.pmx_bc07121df1_p.cbin` | Peter Bremer (Panoramax) | 05 July 2024 | [Panoramax `bc07121d-f15c-`](https://api.panoramax.xyz/#focus=pic&pic=b3df91da-5ac5-4728-b856-ffe13c1efcad) |
 | `*.mly_y7yrhv-g_g1.cbin` | adam2 (Mapillary) | 20 June 2017 | [Mapillary `Y7yrHV-gvNQFL9`](https://www.mapillary.com/app/?pKey=1057471784780309) |
 | `*.mly_pfm9qdbb_g0.cbin` | RyanBush (Mapillary) | 23 October 2025 | [Mapillary `pFM9QdbB4toA5n`](https://www.mapillary.com/app/?pKey=1342839083953944) |
+| `*.mly_slmvcfi1_g2.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `SLmVcFI1fX93Bw`](https://www.mapillary.com/app/?pKey=428785903115922) |
