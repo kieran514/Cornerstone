@@ -311,3 +311,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_pdk5sjn2_g0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `Pdk5sjN2E6nt9G`](https://www.mapillary.com/app/?pKey=506010931896759) |
 | `*.mly_l6zytkvs_g0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `L6ZYTkvs5ld41P`](https://www.mapillary.com/app/?pKey=991435479372419) |
 | `*.mly_ccsi2jgd_g0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `CcSI2JGdNjY0ib`](https://www.mapillary.com/app/?pKey=877428054233175) |
+| `*.mly_fsag3pos_g0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `FsaG3POSrj0dIm`](https://www.mapillary.com/app/?pKey=1221268962378605) |
