@@ -372,3 +372,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_y7yrhv-g_g1.cbin` | adam2 (Mapillary) | 20 June 2017 | [Mapillary `Y7yrHV-gvNQFL9`](https://www.mapillary.com/app/?pKey=1057471784780309) |
 | `*.mly_3632or2z_g1.cbin` | adam2 (Mapillary) | 22 March 2018 | [Mapillary `3632or2zc20f6m`](https://www.mapillary.com/app/?pKey=372487637403779) |
 | `*.mly_93zk2yqv_g2.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `93zk2yqvf7xv1o`](https://www.mapillary.com/app/?pKey=2864133853915321) |
+| `*.mly_93zk2yqv_g3.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `93zk2yqvf7xv1o`](https://www.mapillary.com/app/?pKey=510173603326778) |
