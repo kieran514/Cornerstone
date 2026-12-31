@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent; sys.path[:0] = [str(ROOT / "tools
 import cv2, numpy as np, torch
 import schemas
 from vps import s2
+from warm import kept
 from vps.corner_map import CornerMap, Detector, ENOUGH, STEP, build
 BOOK = "fingerprints.npy"  # the 32 x 256 example pieces that 32-byte fingerprints point to
 SURE = 20  # chosen on KITTI: 1 in 360 photos of a wrong street reaches it
@@ -271,7 +272,7 @@ def pack(scene, whole, out, level=16, drive="", small=True, extractor="superpoin
     view_keep, fstats = filter_views_privacy_and_dedup(C, o, out, drive=drive, privacy_zones=privacy_zones, trim_ends_m=trim_ends_m, dedup_m=dedup_m, dedup_deg=dedup_deg)
     if fstats["dropped_trim"] or fstats["dropped_privacy"] or fstats["dropped_dedup"]:
         print(f"filter [{drive or 'main'}]: kept {fstats['kept']}/{fstats['total']} views (trim={fstats['dropped_trim']}, privacy={fstats['dropped_privacy']}, dedup={fstats['dropped_dedup']})", flush=True)
-    eyes, det, cells, s = Eyes(preserve_aspect=aspect_look, extractor=extractor), Detector(), {}, time.time()
+    eyes = kept(f"eyes {extractor} {aspect_look}", lambda: Eyes(preserve_aspect=aspect_look, extractor=extractor)); det = kept("detector", Detector); cells, s = {}, time.time()
     for i, T in enumerate(C):
         if view_keep[i]:
             cells.setdefault(s2.cell(o["lat0"] + T[1, 3] / o["ky"], o["lon0"] + T[0, 3] / o["kx"], level), []).append(i)

@@ -26,13 +26,41 @@ def track(path, points, fps, drop_first=0):
     return path
 
 
-def _make_tile(path, east_m=0.0, zs=(0.0, 0.2, 0.4)):
+def _make_tile(path, east_m=0.0, zs=(0.0, 0.2, 0.4), roll_deg=0.0, pitch_deg=0.0, f35_mm=None):
+    # Upright ENU camera facing North: X=East, Y=Down, Z=North (row 2 = world +Z in cam = [0, -1, 0])
+    r0 = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]], dtype=np.float64)
+    rr, pr = np.radians(roll_deg), np.radians(pitch_deg)
+    # Apply camera-frame roll (around Z) then pitch (around X)
+    R_roll = np.array([[np.cos(rr), -np.sin(rr), 0.0], [np.sin(rr), np.cos(rr), 0.0], [0.0, 0.0, 1.0]])
+    R_pitch = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(pr), -np.sin(pr)], [0.0, np.sin(pr), np.cos(pr)]])
+    R = (r0 @ R_pitch @ R_roll).astype("<f4")
     c = np.tile(np.eye(4, dtype="<f4"), (len(zs), 1, 1))
+    c[:, :3, :3] = R
     c[:, 0, 3] = east_m
     c[:, 1, 3] = [i * 15.0 for i in range(len(zs))]
     c[:, 2, 3] = list(zs)
-    raw = struct.pack("<4s5I6dfI", b"CS2B", 1, len(zs), 0, 128, 32, 52.5, -1.9, 0, 0, 0, 0, 0.004, 384).ljust(96, b"\0") + c.tobytes()
-    path.write_bytes(raw)
+    if f35_mm is None:
+        raw = struct.pack("<4s5I6dfI", b"CS2B", 1, len(zs), 0, 128, 32, 52.5, -1.9, 0, 0, 0, 0, 0.004, 384).ljust(96, b"\0") + c.tobytes()
+        path.write_bytes(raw)
+        return
+    # Populate synthetic 3D points spanning exact horizontal FOV for `f35_mm`
+    step = 0.004
+    half_u = 18.0 / float(f35_mm)
+    n_per = 40
+    us = np.linspace(-half_u, half_u, n_per)
+    pts_all = []
+    for i in range(len(zs)):
+        z_cam = np.full(n_per, 10.0)
+        p_cam = np.c_[us * z_cam, np.zeros(n_per), z_cam]
+        p_w = p_cam @ c[i, :3, :3].T + c[i, :3, 3]
+        pts_all.append(p_w)
+    xyz_q = np.round(np.concatenate(pts_all, axis=0) / step).astype("<i2")
+    n_pts = len(xyz_q)
+    look = np.zeros((len(zs), 384), dtype="<f4")
+    counts = np.full(len(zs), n_per, dtype="<u4")
+    pq = np.zeros((n_pts, 32), dtype=np.uint8)
+    hdr = struct.pack("<4s5I6dfI", b"CS2B", 1, len(zs), n_pts, 128, 32, 52.5, -1.9, 0, 0, 0, 0, step, 384).ljust(96, b"\0")
+    path.write_bytes(hdr + c.tobytes() + look.tobytes() + counts.tobytes() + xyz_q.tobytes() + pq.tobytes())
 
 
 @pytest.mark.parametrize("fps", [1, 2, 5])
@@ -73,6 +101,47 @@ def test_check_tiles_catches_post_ba_drift_and_z_jumps(tmp_path):
     with pytest.raises(ValueError, match="tiles refused"):
         gps_track.check_tiles(jumpy, LINE)
 
+    # A map that takes off in 5 m steps, each under the limit on a single jump; a hill of 1 in 5 is fine
+    rising = tmp_path / "rising"; rising.mkdir()
+    _make_tile(rising / "4870a4abd.mly_a_g0.cbin", zs=(0.0, 6.0, 12.0, 18.0))
+    with pytest.raises(ValueError, match="tiles refused"):
+        gps_track.check_tiles(rising, LINE)
+    hill = tmp_path / "hill"; hill.mkdir()
+    _make_tile(hill / "4870a4abd.mly_a_g0.cbin", zs=(0.0, 3.0, 6.0, 9.0))
+    gps_track.check_tiles(hill, LINE)
+
+    # Tighter GPS gate catches 6 m median offset (previously passed under 8 m)
+    loose = tmp_path / "loose"; loose.mkdir()
+    _make_tile(loose / "4870a4abd.mly_a_g0.cbin", east_m=6.0, zs=(0.0, 0.3, 0.6))
+    with pytest.raises(ValueError, match="tiles refused"):
+        gps_track.check_tiles(loose, LINE)
+
+    # Gravity/roll & pitch gate catches tilted or upside-down tiles (which break iOS Upright PnP)
+    rolled = tmp_path / "rolled"; rolled.mkdir()
+    _make_tile(rolled / "4870a4abd.mly_a_g0.cbin", east_m=0.5, roll_deg=45.0)
+    with pytest.raises(ValueError, match="max roll 45"):
+        gps_track.check_tiles(rolled, LINE)
+
+    upside_down = tmp_path / "upside"; upside_down.mkdir()
+    _make_tile(upside_down / "4870a4abd.mly_a_g0.cbin", east_m=0.5, roll_deg=155.0)
+    with pytest.raises(ValueError, match="max roll 155"):
+        gps_track.check_tiles(upside_down, LINE)
+
+    pitched = tmp_path / "pitched"; pitched.mkdir()
+    _make_tile(pitched / "4870a4abd.mly_a_g0.cbin", east_m=0.5, pitch_deg=35.0)
+    with pytest.raises(ValueError, match="max pitch 35"):
+        gps_track.check_tiles(pitched, LINE)
+
+    # Lens sanity gate passes normal phones (28 mm) AND 360° pinhole crops (18 mm), but refuses collapsed/telephoto lenses
+    pano = tmp_path / "pano"; pano.mkdir()
+    _make_tile(pano / "4870a4abd.mly_a_gf0.cbin", east_m=0.5, f35_mm=18.0)
+    assert "lens 18 mm" in gps_track.check_tiles(pano, LINE)
+
+    bad_lens = tmp_path / "bad_lens"; bad_lens.mkdir()
+    _make_tile(bad_lens / "4870a4abd.mly_a_g0.cbin", east_m=0.5, f35_mm=75.0)
+    with pytest.raises(ValueError, match="lens 75 mm"):
+        gps_track.check_tiles(bad_lens, LINE)
+
 
 def test_gpx_and_video_share_one_clock(tmp_path, monkeypatch):
     run_video = pytest.importorskip("run_video")
@@ -100,11 +169,13 @@ def test_can_salvage_accepts_partial_drift_only(tmp_path):
 
 def test_salvage_tiles_keeps_clean_and_drops_bad(tmp_path):
     mix = tmp_path / "mix"; mix.mkdir()
-    _make_tile(mix / "4870a4abd.mly_a_g0.cbin", east_m=1.0, zs=(0.0, 0.3, 0.6))
+    _make_tile(mix / "4870a4abd.mly_a_g0.cbin", east_m=1.0, zs=(0.0, 0.3, 0.6), f35_mm=28.0)
     _make_tile(mix / "4870a4abf.mly_a_g0.cbin", east_m=25.0, zs=(0.0, 0.3, 0.6))
     _make_tile(mix / "4870a4ac1.mly_a_g0.cbin", east_m=1.0, zs=(0.0, 22.0, 0.5))
+    _make_tile(mix / "4870a4ac3.mly_a_g0.cbin", east_m=1.0, roll_deg=60.0)
+    _make_tile(mix / "4870a4ac5.mly_a_g0.cbin", east_m=1.0, f35_mm=85.0)
     msg = gps_track.salvage_tiles(mix, LINE)
-    assert "salvaged 1/3 clean tiles" in msg
+    assert "salvaged 1/5 clean tiles" in msg
     assert [p.name for p in sorted(mix.glob("*.cbin"))] == ["4870a4abd.mly_a_g0.cbin"]
     assert "1 tiles" in gps_track.check_tiles(mix, LINE)
 
@@ -120,4 +191,4 @@ def test_batch_notebook_uses_it():
     code = "".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
     assert '"--gps"' in code and '"--gps-same-clock"' in code and "*gps_track.FFMPEG" in code
     assert code.index("gps_track.check(") < code.index("vps/whole_walk.py")  # refused before anything is packed or pushed
-    assert code.index("tools/export_mobile_tiles.py") < code.index("gps_track.salvage_tiles(") < code.index("gps_track.check_tiles(") < code.index('"add", "community_tiles/"')  # salvage + final .cbin gate before commit/push
+    assert code.index("tools/export_mobile_tiles.py") < code.index("gps_track.salvage_tiles(") < code.rindex("gps_track.check_tiles(") < code.index('"add", "community_tiles/"')  # salvage + final .cbin gate before commit/push

@@ -87,62 +87,152 @@ def _gps_line_fn(points, gap=60.0):
 
 def _tile_metrics(path, kx, off_line):
     raw = path.read_bytes()
-    n = struct.unpack_from("<I", raw, 8)[0]
-    lat, lon, _, mx, my, _ = struct.unpack_from("<6d", raw, 24)
+    _, _, n, n_pts, _, _, lat, lon, _, mx, my, _, step, look_dim = struct.unpack_from("<4s5I6dfI", raw, 0)
     ckx = 111320 * math.cos(math.radians(lat))
-    dists, zs = [], []
+    dists, zs, xy, worst_roll, worst_pitch = [], [], [], 0.0, 0.0
     for i in range(n):
-        tx, ty, tz = struct.unpack_from("<f12xf12xf", raw, 96 + i * 64 + 12)
+        m = struct.unpack_from("<16f", raw, 96 + i * 64)
+        tx, ty, tz = m[3], m[7], m[11]
         cla = lat + (ty + my) / 110574
         clo = lon + (tx + mx) / ckx
         dists.append(off_line(clo * kx, cla * 110574))
         zs.append(tz)
+        xy.append((tx, ty))
+        # World +Z (gravity up) in camera frame is row 2 of R_c2w: (m[8], m[9], m[10]).
+        # For an upright OpenCV camera (X right, Y down, Z fwd) in ENU (+Z up), this is ~(0, -1, 0).
+        ux, uy, uz = m[8], m[9], m[10]
+        un = math.sqrt(ux * ux + uy * uy + uz * uz)
+        if un > 1e-6:
+            ux, uy, uz = ux / un, uy / un, uz / un
+            pitch = abs(math.degrees(math.asin(max(-1.0, min(1.0, uz)))))
+            roll = abs(math.degrees(math.atan2(ux, -uy)))
+            if roll > worst_roll:
+                worst_roll = roll
+            if pitch > worst_pitch:
+                worst_pitch = pitch
     worst_dz = max((abs(b - a) for a, b in zip(zs, zs[1:])), default=0.0)
-    return dists, worst_dz
+    # Height change beyond what a road can climb (1 in 4) between one view and the next: a map that takes off passes a limit on the step alone
+    climb = max((abs(b - a) - 0.25 * math.dist(p, q) for a, b, p, q in zip(zs, zs[1:], xy, xy[1:])), default=0.0)
+    f35 = None
+    if n > 0 and n_pts > 0 and len(raw) >= 96 + n * 64 + n * look_dim * 4 + n * 4 + n_pts * 6:
+        try:
+            import numpy as np
+
+            off = 96
+            c2w = np.frombuffer(raw, "<f4", n * 16, off).reshape(n, 4, 4)
+            off += n * 64 + n * look_dim * 4
+            counts = np.frombuffer(raw, "<u4", n, off)
+            off += n * 4
+            xyz = np.frombuffer(raw, "<i2", n_pts * 3, off).reshape(n_pts, 3).astype(np.float64) * float(step)
+            cam_t = c2w[:, :3, 3].astype(np.float64)
+            cam_R = c2w[:, :3, :3].astype(np.float64)
+            f35s, idx = [], 0
+            for v in range(n):
+                c = int(counts[v])
+                pts = xyz[idx : idx + c]
+                idx += c
+                if c < 20:
+                    continue
+                pc = (pts - cam_t[v]) @ cam_R[v]
+                ok = pc[:, 2] > 0.5
+                if ok.sum() < 20:
+                    continue
+                edge = float(np.abs(pc[ok, 0] / pc[ok, 2]).max())  # the corner nearest a side of the photo, not a percentile: that read a 30 mm lens as 39
+                if edge > 0.025:
+                    f35s.append(18.0 / edge)
+            if f35s:
+                f35 = float(np.median(f35s))
+        except Exception:
+            f35 = None
+    return dists, worst_dz, worst_roll, worst_pitch, f35, climb
 
 
-def salvage_tiles(tile_dir, points, typical=6.0, max_err=15.0, max_z_jump=10.0, gap=60.0):
-    """Per-tile strict filter for partially drifted drives: drop any .cbin tile whose median > typical, max view > max_err, or Z jump > max_z_jump."""
+def salvage_tiles(
+    tile_dir,
+    points,
+    typical=5.0,
+    max_err=12.0,
+    max_z_jump=10.0,
+    max_climb=2.0,
+    max_roll=22.0,
+    max_pitch=25.0,
+    min_f35=14.0,
+    max_f35=42.0,
+    gap=60.0,
+):
+    """Per-tile strict filter for partially drifted drives: drop any .cbin tile that drifted, jumped in Z, tilted/rolled, or had a broken lens."""
     tiles = sorted(Path(tile_dir).glob("*.cbin"))
     if not tiles:
         raise ValueError("map refused, no .cbin tiles were exported")
     kx, off_line = _gps_line_fn(points, gap=gap)
     kept, dropped = 0, 0
     for path in tiles:
-        dists, worst_dz = _tile_metrics(path, kx, off_line)
+        dists, worst_dz, worst_roll, worst_pitch, f35, climb = _tile_metrics(path, kx, off_line)
         if not dists:
             path.unlink()
             dropped += 1
             continue
         sd = sorted(dists)
-        if sd[len(sd) // 2] <= typical and sd[-1] <= max_err and worst_dz <= max_z_jump:
+        lens_ok = f35 is None or (min_f35 <= f35 <= max_f35)
+        if (
+            sd[len(sd) // 2] <= typical
+            and sd[-1] <= max_err
+            and worst_dz <= max_z_jump
+            and climb <= max_climb
+            and worst_roll <= max_roll
+            and worst_pitch <= max_pitch
+            and lens_ok
+        ):
             kept += 1
         else:
             path.unlink()
             dropped += 1
     if kept == 0:
-        raise ValueError(f"tiles refused after salvage: all {dropped} tiles drifted or jumped")
-    return f"salvaged {kept}/{kept + dropped} clean tiles (dropped {dropped} drifted/jumpy)"
+        raise ValueError(f"tiles refused after salvage: all {dropped} tiles drifted, tilted, or had a bad lens")
+    return f"salvaged {kept}/{kept + dropped} clean tiles (dropped {dropped} drifted/tilted/jumpy)"
 
 
-def check_tiles(tile_dir, points, typical=8.0, worst=20.0, max_z_jump=10.0, gap=60.0):
-    """Final gate on the exported .cbin tiles (after BA & packing): refuse if cameras drifted off the GPS track or jumped vertically."""
+def check_tiles(
+    tile_dir,
+    points,
+    typical=4.5,
+    worst=12.0,
+    max_z_jump=10.0,
+    max_climb=2.0,
+    max_roll=22.0,
+    max_pitch=25.0,
+    min_f35=14.0,
+    max_f35=42.0,
+    gap=60.0,
+):
+    """Final gate on exported .cbin tiles (after BA & packing): refuse if cameras drifted, jumped vertically, tilted/rolled, or had a broken lens."""
     tiles = sorted(Path(tile_dir).glob("*.cbin"))
     if not tiles:
         raise ValueError("map refused, no .cbin tiles were exported")
     kx, off_line = _gps_line_fn(points, gap=gap)
 
-    dists, worst_dz = [], 0.0
+    dists, worst_dz, worst_roll, worst_pitch, f35s, worst_climb = [], 0.0, 0.0, 0.0, [], 0.0
     for path in tiles:
-        td, dz = _tile_metrics(path, kx, off_line)
+        td, dz, roll, pitch, f35, climb = _tile_metrics(path, kx, off_line)
         dists.extend(td)
         worst_dz = max(worst_dz, dz)
+        worst_climb = max(worst_climb, climb)
+        worst_roll = max(worst_roll, roll)
+        worst_pitch = max(worst_pitch, pitch)
+        if f35 is not None:
+            f35s.append(f35)
 
     if not dists:
         raise ValueError("tiles refused after packing: tiles hold no views")
     dists.sort()
     mid, high = dists[len(dists) // 2], dists[int(0.95 * (len(dists) - 1))]
-    said = f"{len(tiles)} tiles ({len(dists)} views), {mid:.1f} m from GPS line (95% within {high:.1f} m, max Z jump {worst_dz:.1f} m)"
-    if mid > typical or high > worst or worst_dz > max_z_jump:
+    med_f35 = sorted(f35s)[len(f35s) // 2] if f35s else None
+    lens_str = f", lens {med_f35:.0f} mm" if med_f35 is not None else ""
+    said = (
+        f"{len(tiles)} tiles ({len(dists)} views), {mid:.1f} m from GPS line "
+        f"(95% within {high:.1f} m, max Z jump {worst_dz:.1f} m, max roll {worst_roll:.0f}°, max pitch {worst_pitch:.0f}°{lens_str})"
+    )
+    lens_bad = med_f35 is not None and not (min_f35 <= med_f35 <= max_f35)
+    if mid > typical or high > worst or worst_dz > max_z_jump or worst_climb > max_climb or worst_roll > max_roll or worst_pitch > max_pitch or lens_bad:
         raise ValueError("tiles refused after packing: " + said)
     return said

@@ -53,6 +53,7 @@ def arguments():
     p.add_argument("--compass-ckpt", type=Path, default=ROOT / "experiments/selfteach/autocompass_v2/best.pt", help="Checkpoint for --ground autocompass")
     p.add_argument("--name")
     p.add_argument("--out", type=Path, default=ROOT / "out")
+    p.add_argument("--no-scene", action="store_true", help="stop after track.csv: no 3D scene and no map pages (all that vps/whole_walk.py and vps/tiles.py need)")
     p.add_argument("--view", type=Path, help="only show a finished result")
     a = p.parse_args()
     a.recon = a.recon or ("mapanything" if a.stack == "commercial" else "loopmap")
@@ -355,10 +356,11 @@ def main():
         else:
             print(f"2/5 Camera motion with MapAnything-Apache (Apache-2.0): {len(files) / FPS:.0f} s of video", flush=True)
             import mapping_env
+            import warm
 
             ma_py, env = mapping_env.mapanything()
             win, ov = ("16", "6") if a.live else ("32", "10")
-            subprocess.run([ma_py, "-W", "ignore", str(ROOT / "tools/mapanything_loop.py"), "--video-chunks", str(work / "photos"), str(work / "chunks"), str(a.stride), "--window", win, "--overlap", ov], check=True, env=env)
+            warm.run_script(ma_py, [ROOT / "tools/mapanything_loop.py", "--video-chunks", work / "photos", work / "chunks", a.stride, "--window", win, "--overlap", ov], env)
         mark("MapAnything")
     else:
         print(f"2/5 Camera motion with LoopMap: {len(files) / FPS:.0f} s of video", flush=True)
@@ -426,14 +428,21 @@ def main():
                 "Download it (26 MB) with: bash tools/setup_mapping.sh\n"
                 "Or pass --compass-ckpt <path> (or --ground geom for zero-weight geometric grounding on roads)."
             )
-        ck = torch.load(a.compass_ckpt, map_location="cuda", weights_only=True)
-        compass_model = CornerstoneCompassV2(
-            feat_dim=ck.get("feat_dim", 24),
-            n_rot=ck.get("n_rot", 64),
-            backbone=ck.get("backbone", "dinov2_vits14_reg"),
-            load_dino=True,
-        ).cuda().eval()
-        compass_model.load_state_dict(ck["model"], strict=False)
+
+        def load_compass():
+            ck = torch.load(a.compass_ckpt, map_location="cuda", weights_only=True)
+            model = CornerstoneCompassV2(
+                feat_dim=ck.get("feat_dim", 24),
+                n_rot=ck.get("n_rot", 64),
+                backbone=ck.get("backbone", "dinov2_vits14_reg"),
+                load_dino=True,
+            ).cuda().eval()
+            model.load_state_dict(ck["model"], strict=False)
+            return model
+
+        from warm import kept
+
+        compass_model = kept(f"compass {a.compass_ckpt}", load_compass)
         base_cls = CompassTracker
     elif a.ground in ("geom", "hybrid"):
         import geom_maploc as gm
@@ -521,6 +530,9 @@ def main():
     if wrong:
         sys.exit("The route is not usable: " + "; ".join(wrong[:5]))
     mark("heights")
+    if a.no_scene:
+        print(f"\nDone in {time.time() - began:.0f} s, without the 3D scene and the map pages: " + ", ".join(f"{k} {v:.0f} s" for k, v in clock.items()))
+        return
 
     print("5/5 Building the 3D scene and the map", flush=True)
     n, length = scenelib.build("video", site, lm, parts, P, L, xy, yaw, scale if real is None else scale * real, lambda k: files[k], projection, first, camera=a.height, step=4, fine=2, extra=dict(video=True))

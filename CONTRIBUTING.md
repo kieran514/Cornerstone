@@ -45,7 +45,7 @@ python tools/check_mapping.py
    # python run_video.py --video $NAME.mp4 --lat 52.4810 --lon -1.8900 --heading 90 --stride 8
 
    # Route bundle adjustment
-   python vps/whole_walk.py out/$NAME out/$NAME/whole.npz
+   python vps/whole_walk.py out/$NAME out/$NAME/whole.npz --hold-lens
 
    # Pack into S2 level-16 cells using the shared live PQ-32 codebook
    mkdir -p out/$NAME/vps_s2
