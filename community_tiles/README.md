@@ -330,3 +330,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_ntkp2-2a_g1.cbin` | adam2 (Mapillary) | 13 July 2017 | [Mapillary `nTKp2-2aac-GMl`](https://www.mapillary.com/app/?pKey=2323474661120109) |
 | `*.mly_1hrtmpds_g1.cbin` | adam2 (Mapillary) | 13 July 2017 | [Mapillary `1hrtmpdsjer7op`](https://www.mapillary.com/app/?pKey=682020245877524) |
 | `*.mly_fwlc6hvg_g0.cbin` | adam2 (Mapillary) | 20 June 2017 | [Mapillary `fwlc6hvgot1do5`](https://www.mapillary.com/app/?pKey=1099112997275100) |
+| `*.mly_u7keamyv_g3.cbin` | laye (Mapillary) | 07 August 2018 | [Mapillary `U7keAmYvRnGPKR`](https://www.mapillary.com/app/?pKey=249388526935554) |
