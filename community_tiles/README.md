@@ -302,3 +302,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_6zlw3bwi_g0.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `6zLw3bWImGtaXE`](https://www.mapillary.com/app/?pKey=1659146854840582) |
 | `*.mly_1y7nhcfe_g1.cbin` | laye (Mapillary) | 14 March 2019 | [Mapillary `1Y7nHcFEqkaqon`](https://www.mapillary.com/app/?pKey=517347349396846) |
 | `*.kv_1336213_g21.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.kv_1336213_g37.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
