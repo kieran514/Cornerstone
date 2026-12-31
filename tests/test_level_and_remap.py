@@ -81,3 +81,24 @@ def test_a_taken_down_street_gets_a_name_that_was_never_live():
     from tools.verify_cbin import TOKEN_RE
     assert TOKEN_RE.match("4870a4a9b.mly_b_g1r3.cbin")
     assert len(re.findall(r"fresh_tag\(", code)) == 5  # its definition, and every place that names a street
+
+
+def test_mending_a_tear_beside_tilted_cameras_does_not_send_the_street_into_the_air():
+    """Mly ewqaq4sn, 2026-12-31: the last cameras pointed up, the torn steps were laid along them, and the street climbed 27 m."""
+    pytest.importorskip("scipy")
+    import os
+    import scipy.sparse
+    import scipy.sparse.linalg
+
+    good, pts = street()
+    bad = good.copy()
+    bad[40:44, :3, :3] = about([1, 0, 0], 40) @ good[40:44, :3, :3]  # these look up into the sky
+    bad[42:, 0, 3] += 12  # and the route tears here
+    tree = ast.parse((ROOT / "tools/splat/local_ba.py").read_text())
+    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "heal")
+    space = dict(np=np, os=os, scipy=scipy, first=good, w2c=np.linalg.inv(bad), start=good[:, :3, 3].copy(), names=[str(i) for i in range(60)], world=pts, lift=lambda: pts)
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "local_ba.py", "exec"), space)
+    space["heal"]()
+    after = np.linalg.inv(space["w2c"])
+    assert np.abs(after[:, 2, 3]).max() < 0.5
+    assert np.linalg.norm(np.diff(after[:, :3, 3], axis=0), axis=1).max() < 6

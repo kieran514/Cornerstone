@@ -89,7 +89,7 @@ def _tile_metrics(path, kx, off_line):
     raw = path.read_bytes()
     _, _, n, n_pts, _, _, lat, lon, _, mx, my, _, step, look_dim = struct.unpack_from("<4s5I6dfI", raw, 0)
     ckx = 111320 * math.cos(math.radians(lat))
-    dists, zs, worst_roll, worst_pitch = [], [], 0.0, 0.0
+    dists, zs, xy, worst_roll, worst_pitch = [], [], [], 0.0, 0.0
     for i in range(n):
         m = struct.unpack_from("<16f", raw, 96 + i * 64)
         tx, ty, tz = m[3], m[7], m[11]
@@ -97,6 +97,7 @@ def _tile_metrics(path, kx, off_line):
         clo = lon + (tx + mx) / ckx
         dists.append(off_line(clo * kx, cla * 110574))
         zs.append(tz)
+        xy.append((tx, ty))
         # World +Z (gravity up) in camera frame is row 2 of R_c2w: (m[8], m[9], m[10]).
         # For an upright OpenCV camera (X right, Y down, Z fwd) in ENU (+Z up), this is ~(0, -1, 0).
         ux, uy, uz = m[8], m[9], m[10]
@@ -110,6 +111,8 @@ def _tile_metrics(path, kx, off_line):
             if pitch > worst_pitch:
                 worst_pitch = pitch
     worst_dz = max((abs(b - a) for a, b in zip(zs, zs[1:])), default=0.0)
+    # Height change beyond what a road can climb (1 in 4) between one view and the next: a map that takes off passes a limit on the step alone
+    climb = max((abs(b - a) - 0.25 * math.dist(p, q) for a, b, p, q in zip(zs, zs[1:], xy, xy[1:])), default=0.0)
     f35 = None
     if n > 0 and n_pts > 0 and len(raw) >= 96 + n * 64 + n * look_dim * 4 + n * 4 + n_pts * 6:
         try:
@@ -141,7 +144,7 @@ def _tile_metrics(path, kx, off_line):
                 f35 = float(np.median(f35s))
         except Exception:
             f35 = None
-    return dists, worst_dz, worst_roll, worst_pitch, f35
+    return dists, worst_dz, worst_roll, worst_pitch, f35, climb
 
 
 def salvage_tiles(
@@ -150,6 +153,7 @@ def salvage_tiles(
     typical=5.0,
     max_err=12.0,
     max_z_jump=10.0,
+    max_climb=2.0,
     max_roll=22.0,
     max_pitch=25.0,
     min_f35=14.0,
@@ -163,7 +167,7 @@ def salvage_tiles(
     kx, off_line = _gps_line_fn(points, gap=gap)
     kept, dropped = 0, 0
     for path in tiles:
-        dists, worst_dz, worst_roll, worst_pitch, f35 = _tile_metrics(path, kx, off_line)
+        dists, worst_dz, worst_roll, worst_pitch, f35, climb = _tile_metrics(path, kx, off_line)
         if not dists:
             path.unlink()
             dropped += 1
@@ -174,6 +178,7 @@ def salvage_tiles(
             sd[len(sd) // 2] <= typical
             and sd[-1] <= max_err
             and worst_dz <= max_z_jump
+            and climb <= max_climb
             and worst_roll <= max_roll
             and worst_pitch <= max_pitch
             and lens_ok
@@ -193,6 +198,7 @@ def check_tiles(
     typical=4.5,
     worst=12.0,
     max_z_jump=10.0,
+    max_climb=2.0,
     max_roll=22.0,
     max_pitch=25.0,
     min_f35=14.0,
@@ -205,11 +211,12 @@ def check_tiles(
         raise ValueError("map refused, no .cbin tiles were exported")
     kx, off_line = _gps_line_fn(points, gap=gap)
 
-    dists, worst_dz, worst_roll, worst_pitch, f35s = [], 0.0, 0.0, 0.0, []
+    dists, worst_dz, worst_roll, worst_pitch, f35s, worst_climb = [], 0.0, 0.0, 0.0, [], 0.0
     for path in tiles:
-        td, dz, roll, pitch, f35 = _tile_metrics(path, kx, off_line)
+        td, dz, roll, pitch, f35, climb = _tile_metrics(path, kx, off_line)
         dists.extend(td)
         worst_dz = max(worst_dz, dz)
+        worst_climb = max(worst_climb, climb)
         worst_roll = max(worst_roll, roll)
         worst_pitch = max(worst_pitch, pitch)
         if f35 is not None:
@@ -226,6 +233,6 @@ def check_tiles(
         f"(95% within {high:.1f} m, max Z jump {worst_dz:.1f} m, max roll {worst_roll:.0f}°, max pitch {worst_pitch:.0f}°{lens_str})"
     )
     lens_bad = med_f35 is not None and not (min_f35 <= med_f35 <= max_f35)
-    if mid > typical or high > worst or worst_dz > max_z_jump or worst_roll > max_roll or worst_pitch > max_pitch or lens_bad:
+    if mid > typical or high > worst or worst_dz > max_z_jump or worst_climb > max_climb or worst_roll > max_roll or worst_pitch > max_pitch or lens_bad:
         raise ValueError("tiles refused after packing: " + said)
     return said

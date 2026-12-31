@@ -101,6 +101,15 @@ def test_check_tiles_catches_post_ba_drift_and_z_jumps(tmp_path):
     with pytest.raises(ValueError, match="tiles refused"):
         gps_track.check_tiles(jumpy, LINE)
 
+    # A map that takes off in 5 m steps, each under the limit on a single jump; a hill of 1 in 5 is fine
+    rising = tmp_path / "rising"; rising.mkdir()
+    _make_tile(rising / "4870a4abd.mly_a_g0.cbin", zs=(0.0, 6.0, 12.0, 18.0))
+    with pytest.raises(ValueError, match="tiles refused"):
+        gps_track.check_tiles(rising, LINE)
+    hill = tmp_path / "hill"; hill.mkdir()
+    _make_tile(hill / "4870a4abd.mly_a_g0.cbin", zs=(0.0, 3.0, 6.0, 9.0))
+    gps_track.check_tiles(hill, LINE)
+
     # Tighter GPS gate catches 6 m median offset (previously passed under 8 m)
     loose = tmp_path / "loose"; loose.mkdir()
     _make_tile(loose / "4870a4abd.mly_a_g0.cbin", east_m=6.0, zs=(0.0, 0.3, 0.6))
@@ -182,4 +191,4 @@ def test_batch_notebook_uses_it():
     code = "".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
     assert '"--gps"' in code and '"--gps-same-clock"' in code and "*gps_track.FFMPEG" in code
     assert code.index("gps_track.check(") < code.index("vps/whole_walk.py")  # refused before anything is packed or pushed
-    assert code.index("tools/export_mobile_tiles.py") < code.index("gps_track.salvage_tiles(") < code.index("gps_track.check_tiles(") < code.index('"add", "community_tiles/"')  # salvage + final .cbin gate before commit/push
+    assert code.index("tools/export_mobile_tiles.py") < code.index("gps_track.salvage_tiles(") < code.rindex("gps_track.check_tiles(") < code.index('"add", "community_tiles/"')  # salvage + final .cbin gate before commit/push

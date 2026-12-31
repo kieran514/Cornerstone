@@ -272,25 +272,7 @@ def heal(limit=0.12, tie=200, max_tilt_deg=None):
         max_tilt_deg = float(os.environ.get("MAX_TILT_DEG", "15.0"))
     c2w = np.linalg.inv(w2c)
     fixed = 0
-    move = lambda P: np.einsum("nji,nj->ni", P[:-1, :3, :3], np.diff(P[:, :3, 3], axis=0))
-    a, b = move(c2w), move(first)
-    s = np.linalg.norm(a, axis=1) / np.maximum(np.linalg.norm(b, axis=1), 1e-9)
-    s = np.array([np.median(s[max(0, i - 40) : i + 41]) for i in range(len(s))])
-    off = np.linalg.norm(a - b * s[:, None], axis=1)
-    torn = off > max(limit, 6 * np.median(off))
-    if torn.any():
-        torn = np.convolve(torn, np.ones(5), "same") > 0  # its neighbours are usually bent too
-        a[torn] = (b * s[:, None])[torn]
-        step = np.einsum("nij,nj->ni", c2w[:-1, :3, :3], a)
-        n = len(c2w)
-        D = scipy.sparse.diags([-np.ones(n - 1), np.ones(n - 1)], [0, 1], (n - 1, n))
-        new = scipy.sparse.linalg.splu((D.T @ D + scipy.sparse.identity(n) / tie**2).tocsc()).solve(D.T @ step + start / tie**2)
-        shift = new - c2w[:, :3, 3]
-        world = [x + d for x, d in zip(world, shift)]  # each point goes with its photo
-        c2w[:, :3, 3], start = new, new
-        w2c = np.linalg.inv(c2w)
-        print(f"healed {int((off > max(limit, 6 * np.median(off))).sum())} torn steps (worst {off.max():.2f} m, photo {names[int(off.argmax())]}); cameras shifted by up to {np.linalg.norm(shift, axis=1).max():.2f} m", flush=True)
-        fixed += int(torn.sum())
+    # Tilted cameras first: a torn step is laid along its camera, so a camera that points up would send the street up into the air
     if max_tilt_deg > 0:
         # World +Z (gravity up) in each camera's coordinates is row 2 of R_c2w (since R_c2w^T @ [0,0,1] = R_c2w[2, :])
         u_cur = c2w[:, 2, :3] / np.maximum(np.linalg.norm(c2w[:, 2, :3], axis=1, keepdims=True), 1e-9)
@@ -305,6 +287,26 @@ def heal(limit=0.12, tie=200, max_tilt_deg=None):
                 world[i] = rebuilt[i]
             print(f"healed {int(spun.sum())} tilted cameras (worst {tilt.max():.1f} deg, photo {names[int(tilt.argmax())]})", flush=True)
             fixed += int(spun.sum())
+    move = lambda P: np.einsum("nji,nj->ni", P[:-1, :3, :3], np.diff(P[:, :3, 3], axis=0))
+    a, b = move(c2w), move(first)
+    s = np.linalg.norm(a, axis=1) / np.maximum(np.linalg.norm(b, axis=1), 1e-9)
+    s = np.array([np.median(s[max(0, i - 40) : i + 41]) for i in range(len(s))])
+    off = np.linalg.norm(a - b * s[:, None], axis=1)
+    torn = off > max(limit, 6 * np.median(off))
+    if torn.any():
+        torn = np.convolve(torn, np.ones(5), "same") > 0  # its neighbours are usually bent too
+        a[torn] = (b * s[:, None])[torn]
+        step = np.einsum("nij,nj->ni", c2w[:-1, :3, :3], a)
+        step[torn, 2] = (np.diff(first[:, 2, 3]) * s)[torn]  # heights come from the first map, which stands on the ground survey
+        n = len(c2w)
+        D = scipy.sparse.diags([-np.ones(n - 1), np.ones(n - 1)], [0, 1], (n - 1, n))
+        new = scipy.sparse.linalg.splu((D.T @ D + scipy.sparse.identity(n) / tie**2).tocsc()).solve(D.T @ step + start / tie**2)
+        shift = new - c2w[:, :3, 3]
+        world = [x + d for x, d in zip(world, shift)]  # each point goes with its photo
+        c2w[:, :3, 3], start = new, new
+        w2c = np.linalg.inv(c2w)
+        print(f"healed {int((off > max(limit, 6 * np.median(off))).sum())} torn steps (worst {off.max():.2f} m, photo {names[int(off.argmax())]}); cameras shifted by up to {np.linalg.norm(shift, axis=1).max():.2f} m", flush=True)
+        fixed += int(torn.sum())
     return fixed
 
 
