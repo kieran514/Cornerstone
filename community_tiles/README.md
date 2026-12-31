@@ -333,3 +333,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_u7keamyv_g3.cbin` | laye (Mapillary) | 07 August 2018 | [Mapillary `U7keAmYvRnGPKR`](https://www.mapillary.com/app/?pKey=249388526935554) |
 | `*.mly_wpaftbje_g1.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `wpAftBje827z9n`](https://www.mapillary.com/app/?pKey=983279203433105) |
 | `*.mly_y7yrhv-g_g0.cbin` | adam2 (Mapillary) | 20 June 2017 | [Mapillary `Y7yrHV-gvNQFL9`](https://www.mapillary.com/app/?pKey=551617702485530) |
+| `*.mly_lpetzwrh_g0.cbin` | adam2 (Mapillary) | 11 September 2017 | [Mapillary `LpeTZWRHN8jpbu`](https://www.mapillary.com/app/?pKey=925127211645379) |
