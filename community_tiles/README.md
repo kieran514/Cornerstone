@@ -315,3 +315,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_ccsi2jgd_g1.cbin` | southglos (Mapillary) | 27 July 2024 | [Mapillary `CcSI2JGdNjY0ib`](https://www.mapillary.com/app/?pKey=288680967652547) |
 | `*.mly_3632or2z_g3.cbin` | adam2 (Mapillary) | 22 March 2018 | [Mapillary `3632or2zc20f6m`](https://www.mapillary.com/app/?pKey=2825001351084774) |
 | `*.mly_phdsmvf6_g0.cbin` | edloach (Mapillary) | 01 June 2024 | [Mapillary `phdSMvf6bTe5IG`](https://www.mapillary.com/app/?pKey=1379317326090247) |
+| `*.mly_phdsmvf6_g1.cbin` | edloach (Mapillary) | 01 June 2024 | [Mapillary `phdSMvf6bTe5IG`](https://www.mapillary.com/app/?pKey=487405186954232) |
