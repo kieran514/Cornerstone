@@ -315,3 +315,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_r7vhm0jo_g0.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `R7VhM0jovPlA53`](https://www.mapillary.com/app/?pKey=1143728913442331) |
 | `*.mly_rqelsujw_g3.cbin` | editid (Mapillary) | 25 April 2025 | [Mapillary `RQElSUJWqBZNFz`](https://www.mapillary.com/app/?pKey=651231911090390) |
 | `*.mly_hfsawpij_g0.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `hfSaWPIjszKrB0`](https://www.mapillary.com/app/?pKey=482232064235642) |
+| `*.mly_qgdxvh72_g0.cbin` | southglos (Mapillary) | 09 February 2026 | [Mapillary `qGdXVH72z8P94A`](https://www.mapillary.com/app/?pKey=1535601237516429) |
