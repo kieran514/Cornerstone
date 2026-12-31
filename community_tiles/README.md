@@ -298,3 +298,4 @@ If you add tiles from any of them, add a row here.
 | `*.kv_1336213_g23.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
 | `*.mly_rfc4g8ux_g2.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `rfc4g8uxityjms`](https://www.mapillary.com/app/?pKey=825603801398018) |
 | `*.mly_1y7nhcfe_g2.cbin` | laye (Mapillary) | 14 March 2019 | [Mapillary `1Y7nHcFEqkaqon`](https://www.mapillary.com/app/?pKey=1788423021359892) |
+| `*.mly_zvz_iwdx_g2.cbin` | adam2 (Mapillary) | 11 September 2017 | [Mapillary `zVz_Iwdx0RpGFp`](https://www.mapillary.com/app/?pKey=1603340470055544) |
