@@ -366,3 +366,4 @@ If you add tiles from any of them, add a row here.
 | `*.kv_1336213_g18.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
 | `*.kv_1336213_g29.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
 | `*.kv_1336213_g17.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.mly_a7b5czvl_g0.cbin` | laye (Mapillary) | 27 January 2019 | [Mapillary `a7b5Czvll5DUd2`](https://www.mapillary.com/app/?pKey=149603947133176) |
