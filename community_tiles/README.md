@@ -293,3 +293,4 @@ If you add tiles from any of them, add a row here.
 | `*.pmx_553597f524_p.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `553597f5-2458-`](https://api.panoramax.xyz/#focus=pic&pic=85f973f3-97f4-4e92-932b-455c083f5bd3) |
 | `*.pmx_9ab51072c0_p.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `9ab51072-c018-`](https://api.panoramax.xyz/#focus=pic&pic=c988052d-007d-4922-b909-03e35cd117de) |
 | `*.pmx_bc07121df1_p.cbin` | Peter Bremer (Panoramax) | 05 July 2024 | [Panoramax `bc07121d-f15c-`](https://api.panoramax.xyz/#focus=pic&pic=b3df91da-5ac5-4728-b856-ffe13c1efcad) |
+| `*.mly_y7yrhv-g_g1.cbin` | adam2 (Mapillary) | 20 June 2017 | [Mapillary `Y7yrHV-gvNQFL9`](https://www.mapillary.com/app/?pKey=1057471784780309) |
