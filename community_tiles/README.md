@@ -293,3 +293,33 @@ If you add tiles from any of them, add a row here.
 | `*.pmx_553597f524_p.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `553597f5-2458-`](https://api.panoramax.xyz/#focus=pic&pic=85f973f3-97f4-4e92-932b-455c083f5bd3) |
 | `*.pmx_9ab51072c0_p.cbin` | Peter Bremer (Panoramax) | 06 July 2024 | [Panoramax `9ab51072-c018-`](https://api.panoramax.xyz/#focus=pic&pic=c988052d-007d-4922-b909-03e35cd117de) |
 | `*.pmx_bc07121df1_p.cbin` | Peter Bremer (Panoramax) | 05 July 2024 | [Panoramax `bc07121d-f15c-`](https://api.panoramax.xyz/#focus=pic&pic=b3df91da-5ac5-4728-b856-ffe13c1efcad) |
+| `*.kv_1338255_g8.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g10.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1330533_g2.cbin` | osmuk-waylens (Kartaview) | 27 January 2019 | [Kartaview `1330533`](https://kartaview.org/details/1330533/0) |
+| `*.kv_1330533_g14.cbin` | osmuk-waylens (Kartaview) | 27 January 2019 | [Kartaview `1330533`](https://kartaview.org/details/1330533/0) |
+| `*.kv_1338255_g2.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g20.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g24.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g1.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g15.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g9.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g16.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g17.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g11.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1330533_g13.cbin` | osmuk-waylens (Kartaview) | 27 January 2019 | [Kartaview `1330533`](https://kartaview.org/details/1330533/0) |
+| `*.kv_1338255_g18.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1330533_g7.cbin` | osmuk-waylens (Kartaview) | 27 January 2019 | [Kartaview `1330533`](https://kartaview.org/details/1330533/0) |
+| `*.kv_1330533_g18.cbin` | osmuk-waylens (Kartaview) | 27 January 2019 | [Kartaview `1330533`](https://kartaview.org/details/1330533/0) |
+| `*.kv_1338255_g25.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g26.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.kv_1338255_g12.cbin` | osmuk-waylens (Kartaview) | 07 February 2019 | [Kartaview `1338255`](https://kartaview.org/details/1338255/0) |
+| `*.mly_ho8odlv7_g0.cbin` | laye (Mapillary) | 17 August 2018 | [Mapillary `HO8oDLv78tHl-o`](https://www.mapillary.com/app/?pKey=1654787644909889) |
+| `*.mly_nmjddq1u_g2.cbin` | edloach (Mapillary) | 07 March 2015 | [Mapillary `NMJDDQ1uF62gyy`](https://www.mapillary.com/app/?pKey=463681521359931) |
+| `*.kv_1336213_g35.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.kv_1336213_g4.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.kv_1336213_g31.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.kv_1336213_g34.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.mly_ewqaq4sn_g0.cbin` | laye (Mapillary) | 27 January 2019 | [Mapillary `ewqaQ4snHAsHl4`](https://www.mapillary.com/app/?pKey=484537622748940) |
+| `*.kv_1336213_g18.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.kv_1336213_g29.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
+| `*.kv_1336213_g17.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
