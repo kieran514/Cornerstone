@@ -94,7 +94,7 @@ You need Linux, an NVIDIA GPU with 12 GB of memory, and about 30 GB of free disk
    python run_video.py --video $NAME.mp4 --lat $LAT --lon $LON --heading $HEADING --stride 8
 
    # Bundle adjustment over the whole route
-   python vps/whole_walk.py out/$NAME out/$NAME/whole.npz
+   python vps/whole_walk.py out/$NAME out/$NAME/whole.npz --hold-lens
 
    # Pack into S2 cells with the shared codebook, leaving out your private places
    mkdir -p out/$NAME/vps_s2

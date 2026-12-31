@@ -122,8 +122,12 @@ def search(pair, reach, window, levels):
     a, g = corners[i][k], guess[k].astype(np.float32)
     opt = dict(winSize=(window, window), maxLevel=levels, criteria=(3, 30, 0.01), flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
     b, s1, _ = cv2.calcOpticalFlowPyrLK(gray[i], gray[j], a.copy(), g.copy(), **opt)
+    good = (s1[:, 0] > 0) & (np.linalg.norm(b - g, axis=1) < reach)
+    k, a, b, g = k[good], a[good], b[good], g[good]  # each corner is followed on its own, so the way back is needed only for these
+    if not len(k):
+        return k, b, g
     back, s2, _ = cv2.calcOpticalFlowPyrLK(gray[j], gray[i], b, a + (b - g), **opt)
-    good = (s1[:, 0] > 0) & (s2[:, 0] > 0) & (np.linalg.norm(back - a, axis=1) < 0.7) & (np.linalg.norm(b - g, axis=1) < reach)
+    good = (s2[:, 0] > 0) & (np.linalg.norm(back - a, axis=1) < 0.7)
     return k[good], b[good], g[good]
 
 
@@ -235,32 +239,73 @@ def adjust(found, loss):
 first = np.linalg.inv(w2c)  # LoopMap's own cameras, before any adjustment
 
 
-def heal(limit=0.12, tie=200):
+def level(near=10):
+    """Turn the street back upright. The camera positions are held to a line, and nothing holds the street against turning about that line: BA rolled whole
+    streets by up to 50 degrees, though the first map is upright. Each photo turns with its points by what the photos around it (`near` each way) need on
+    average, so the angles that BA found between neighbours stay."""
+    global w2c, world
+    c2w = np.linalg.inv(w2c)
+    up = np.einsum("nij,nj->ni", c2w[:, :3, :3], first[:, 2, :3])  # where the first map's "up" points now; [0, 0, 1] if nothing turned
+    mean = np.array([np.median(up[max(0, i - near) : i + near + 1], axis=0) for i in range(len(up))])
+    mean = np.array([mean[max(0, i - near) : i + near + 1].mean(0) for i in range(len(up))])  # no steps between neighbours
+    mean /= np.maximum(np.linalg.norm(mean, axis=1, keepdims=True), 1e-9)
+    turned = np.degrees(np.arccos(np.clip(mean[:, 2], -1, 1)))
+    for i, (x, y, z) in enumerate(mean):
+        if z < -0.99:
+            continue  # upside down: no shortest way back, left to heal()
+        v = np.array([[0, 0, -x], [0, 0, -y], [x, y, 0]])
+        G = np.eye(3) + v + v @ v / (1 + z)  # shortest turn that brings `mean` to [0, 0, 1]
+        world[i] = (world[i] - c2w[i, :3, 3]) @ G.T + c2w[i, :3, 3]
+        c2w[i, :3, :3] = G @ c2w[i, :3, :3]
+    w2c = np.linalg.inv(c2w)
+    if turned.max() > 1:
+        print(f"levelled: the street had turned by median {np.median(turned):.1f}, at most {turned.max():.1f} degrees", flush=True)
+
+
+def heal(limit=0.12, tie=200, max_tilt_deg=None):
     """Where few corners can be followed (camera at the ground in a sharp turn), BA puts the strain of a whole street into one or two steps and the
     route tears; matches across the tear are then never found. Such steps get LoopMap's own movement back, and the difference is spread over
-    about `tie` photos on either side. A step is torn if it is over `limit` metres (and 6 times the usual) from LoopMap's step at the local scale."""
+    about `tie` photos on either side. Also snaps back any camera whose gravity axis tilted over `max_tilt_deg` from its initial upright pose
+    (prevents straight-road roll runaway that breaks iOS Upright PnP)."""
     global w2c, world, start
+    if max_tilt_deg is None:
+        max_tilt_deg = float(os.environ.get("MAX_TILT_DEG", "15.0"))
     c2w = np.linalg.inv(w2c)
+    fixed = 0
     move = lambda P: np.einsum("nji,nj->ni", P[:-1, :3, :3], np.diff(P[:, :3, 3], axis=0))
     a, b = move(c2w), move(first)
     s = np.linalg.norm(a, axis=1) / np.maximum(np.linalg.norm(b, axis=1), 1e-9)
     s = np.array([np.median(s[max(0, i - 40) : i + 41]) for i in range(len(s))])
     off = np.linalg.norm(a - b * s[:, None], axis=1)
     torn = off > max(limit, 6 * np.median(off))
-    if not torn.any():
-        return 0
-    torn = np.convolve(torn, np.ones(5), "same") > 0  # its neighbours are usually bent too
-    a[torn] = (b * s[:, None])[torn]
-    step = np.einsum("nij,nj->ni", c2w[:-1, :3, :3], a)
-    n = len(c2w)
-    D = scipy.sparse.diags([-np.ones(n - 1), np.ones(n - 1)], [0, 1], (n - 1, n))
-    new = scipy.sparse.linalg.splu((D.T @ D + scipy.sparse.identity(n) / tie**2).tocsc()).solve(D.T @ step + start / tie**2)
-    shift = new - c2w[:, :3, 3]
-    world = [x + d for x, d in zip(world, shift)]  # each point goes with its photo
-    c2w[:, :3, 3], start = new, new
-    w2c = np.linalg.inv(c2w)
-    print(f"healed {int((off > max(limit, 6 * np.median(off))).sum())} torn steps (worst {off.max():.2f} m, photo {names[int(off.argmax())]}); cameras shifted by up to {np.linalg.norm(shift, axis=1).max():.2f} m", flush=True)
-    return int(torn.sum())
+    if torn.any():
+        torn = np.convolve(torn, np.ones(5), "same") > 0  # its neighbours are usually bent too
+        a[torn] = (b * s[:, None])[torn]
+        step = np.einsum("nij,nj->ni", c2w[:-1, :3, :3], a)
+        n = len(c2w)
+        D = scipy.sparse.diags([-np.ones(n - 1), np.ones(n - 1)], [0, 1], (n - 1, n))
+        new = scipy.sparse.linalg.splu((D.T @ D + scipy.sparse.identity(n) / tie**2).tocsc()).solve(D.T @ step + start / tie**2)
+        shift = new - c2w[:, :3, 3]
+        world = [x + d for x, d in zip(world, shift)]  # each point goes with its photo
+        c2w[:, :3, 3], start = new, new
+        w2c = np.linalg.inv(c2w)
+        print(f"healed {int((off > max(limit, 6 * np.median(off))).sum())} torn steps (worst {off.max():.2f} m, photo {names[int(off.argmax())]}); cameras shifted by up to {np.linalg.norm(shift, axis=1).max():.2f} m", flush=True)
+        fixed += int(torn.sum())
+    if max_tilt_deg > 0:
+        # World +Z (gravity up) in each camera's coordinates is row 2 of R_c2w (since R_c2w^T @ [0,0,1] = R_c2w[2, :])
+        u_cur = c2w[:, 2, :3] / np.maximum(np.linalg.norm(c2w[:, 2, :3], axis=1, keepdims=True), 1e-9)
+        u_init = first[:, 2, :3] / np.maximum(np.linalg.norm(first[:, 2, :3], axis=1, keepdims=True), 1e-9)
+        tilt = np.degrees(np.arccos(np.clip((u_cur * u_init).sum(1), -1.0, 1.0)))
+        spun = tilt > max_tilt_deg
+        if spun.any():
+            c2w[spun, :3, :3] = first[spun, :3, :3]
+            w2c = np.linalg.inv(c2w)
+            rebuilt = lift()
+            for i in np.flatnonzero(spun):
+                world[i] = rebuilt[i]
+            print(f"healed {int(spun.sum())} tilted cameras (worst {tilt.max():.1f} deg, photo {names[int(tilt.argmax())]})", flush=True)
+            fixed += int(spun.sum())
+    return fixed
 
 
 pairs = [(i, i + s * d) for i in range(len(ids)) for d in OFFSETS for s in (-1, 1) if 0 <= i + s * d < len(ids)]
@@ -277,6 +322,7 @@ for step, (reach, window, levels, loss) in enumerate(((40, 31, 3, 1.0), (8, 21, 
     med_e = float(np.median(e)) if len(e) else 0.0
     print(f"round {step + 1}: {len(off)} matches, prediction off by median {med_off:.2f} px | {len(e)} points, error after BA median {med_e:.2f} px, focal {K[0, 0]:.1f} {K[1, 1]:.1f}, distortion {radial:.4f} | search {t1 - t:.1f} s, BA {time.time() - t1:.1f} s", flush=True)
     if HEAL:
+        level()
         heal()
 
 

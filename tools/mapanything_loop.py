@@ -36,6 +36,10 @@ from mapanything.models import MapAnything
 from mapanything.utils.image import load_images
 from uniception.models.info_sharing.base import MultiViewTransformerInput, MultiViewTransformerOutput
 
+from warm import kept, others
+
+torch.backends.cuda.matmul.allow_tf32 = True  # importing uniception does this too, but only once per process, and a worker (tools/warm.py) runs this script many times
+
 
 # ---------------------------------------------------------------------------
 # SE(3) / Sim(3) utilities and Boreas scoring
@@ -808,6 +812,38 @@ def fit_12gb(model: MapAnything) -> MapAnything:
     return model
 
 
+def load_model() -> MapAnything:
+    try:  # the downloaded copy first, so mapping works offline
+        model = MapAnything.from_pretrained("facebook/map-anything-apache", local_files_only=True)
+    except (OSError, ValueError):
+        print("Downloading facebook/map-anything-apache (Apache-2.0, once)", flush=True)
+        model = MapAnything.from_pretrained("facebook/map-anything-apache")
+    return alone_on_gpu(fit_12gb(model))
+
+
+def alone_on_gpu(model: MapAnything) -> MapAnything:
+    """Optional repeatability helper (CORNERSTONE_FAKE_FREE_VRAM=1): pretend other warm models' VRAM is free so
+    MapAnything picks the same adaptive minibatch size as in a standalone process. Off by default to avoid CUDA OOMs on 15 GB T4 GPUs."""
+    if os.environ.get("CORNERSTONE_FAKE_FREE_VRAM") != "1":
+        return model
+    choose = getattr(model, "_compute_adaptive_minibatch_size", None)
+    if choose is None:
+        return model
+
+    def as_if_alone(*a, **kw):
+        real = torch.cuda.mem_get_info
+        torch.cuda.mem_get_info = lambda *b, **c: (real(*b, **c)[0] + others("mapanything"), real(*b, **c)[1])
+        try:
+            size = choose(*a, **kw)
+        finally:
+            torch.cuda.mem_get_info = real
+        print(f"   batch size {size}", flush=True)
+        return size
+
+    model._compute_adaptive_minibatch_size = as_if_alone
+    return model
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bench", choices=["boreas100", "boreas100_win", "boreas300", "boreas300_robust", "both"], default=None)
@@ -825,12 +861,7 @@ def main():
     gt_npz = args.boreas_dir / "gt/boreas-2021-08-05-13-34.npz"
 
     t_load = time.time()
-    try:  # the downloaded copy first, so mapping works offline
-        model = MapAnything.from_pretrained("facebook/map-anything-apache", local_files_only=True)
-    except (OSError, ValueError):
-        print("Downloading facebook/map-anything-apache (Apache-2.0, once)", flush=True)
-        model = MapAnything.from_pretrained("facebook/map-anything-apache")
-    model = fit_12gb(model)
+    model = kept("mapanything", load_model)
     print(f"Loaded facebook/map-anything-apache (bf16, Apache-2.0) in {time.time() - t_load:.1f}s\n", flush=True)
 
     if args.batch_video_chunks is not None:
