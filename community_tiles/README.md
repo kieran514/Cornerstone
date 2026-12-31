@@ -368,3 +368,4 @@ If you add tiles from any of them, add a row here.
 | `*.kv_1336213_g17.cbin` | osmuk-waylens (Kartaview) | 02 February 2019 | [Kartaview `1336213`](https://kartaview.org/details/1336213/0) |
 | `*.mly_a7b5czvl_g0.cbin` | laye (Mapillary) | 27 January 2019 | [Mapillary `a7b5Czvll5DUd2`](https://www.mapillary.com/app/?pKey=149603947133176) |
 | `*.mly_mwgtc2pj_g1.cbin` | southglos (Mapillary) | 09 February 2026 | [Mapillary `MwgTc2PjHEVtvu`](https://www.mapillary.com/app/?pKey=2093322828099187) |
+| `*.mly_slmvcfi1_g2.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `SLmVcFI1fX93Bw`](https://www.mapillary.com/app/?pKey=428785903115922) |
