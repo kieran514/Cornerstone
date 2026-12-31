@@ -297,3 +297,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_pfm9qdbb_g0.cbin` | RyanBush (Mapillary) | 23 October 2025 | [Mapillary `pFM9QdbB4toA5n`](https://www.mapillary.com/app/?pKey=1342839083953944) |
 | `*.mly_slmvcfi1_g2.cbin` | laye (Mapillary) | 17 May 2024 | [Mapillary `SLmVcFI1fX93Bw`](https://www.mapillary.com/app/?pKey=428785903115922) |
 | `*.mly_3632or2z_g1.cbin` | adam2 (Mapillary) | 22 March 2018 | [Mapillary `3632or2zc20f6m`](https://www.mapillary.com/app/?pKey=372487637403779) |
+| `*.mly_93zk2yqv_g2.cbin` | adam2 (Mapillary) | 24 July 2018 | [Mapillary `93zk2yqvf7xv1o`](https://www.mapillary.com/app/?pKey=488954452452796) |
