@@ -320,3 +320,4 @@ If you add tiles from any of them, add a row here.
 | `*.mly_qgdxvh72_g2.cbin` | southglos (Mapillary) | 09 February 2026 | [Mapillary `qGdXVH72z8P94A`](https://www.mapillary.com/app/?pKey=2076666823180443) |
 | `*.mly_p9dywjw8_g1.cbin` | adam2 (Mapillary) | 24 January 2018 | [Mapillary `p9dywjw8e8ppcw`](https://www.mapillary.com/app/?pKey=488838192166460) |
 | `*.mly_rv1x4z6w_g1.cbin` | adam2 (Mapillary) | 24 January 2018 | [Mapillary `rv1x4z6wz00b54`](https://www.mapillary.com/app/?pKey=2041506455991912) |
+| `*.mly_7gjv32cs_g0.cbin` | adam2 (Mapillary) | 05 September 2019 | [Mapillary `7gjv32cs3tv9pn`](https://www.mapillary.com/app/?pKey=763339397712230) |
